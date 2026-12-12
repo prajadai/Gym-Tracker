@@ -20,4 +20,4 @@ def get_exercise_by_name(session: Session, name: str) -> Exercise | None:
 
 
 def get_exercises(session: Session, skip: int = 0, limit: int = 100) -> list[Exercise]:
-    return session.exec(select(Exercise).offset(skip).limit(limit)).all()
+    return session.exec(select(Exercise).order_by(Exercise.id).offset(skip).limit(limit)).all()

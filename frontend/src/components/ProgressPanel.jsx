@@ -1,3 +1,4 @@
+import ExercisePicker from "./ExercisePicker";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Chart from "chart.js/auto";
 import { Api } from "../api/client";
@@ -172,13 +173,7 @@ export default function ProgressPanel({ exercises, theme = "dark", showToast }) 
       <div className="panel-header">
         <h2>Exercise Progress</h2>
         <div className="progress-controls">
-          <select value={selectedId} onChange={(e) => setSelectedId(e.target.value)}>
-            {exercises.map((ex) => (
-              <option key={ex.id} value={ex.id}>
-                {ex.name}
-              </option>
-            ))}
-          </select>
+          <ExercisePicker exercises={exercises} value={selectedId} onChange={setSelectedId} />
           <div className="range-toggle">
             {["1m", "6m"].map((r) => (
               <button

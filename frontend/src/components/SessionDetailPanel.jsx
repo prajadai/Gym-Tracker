@@ -1,3 +1,4 @@
+import ExercisePicker from "./ExercisePicker";
 import React, { useEffect, useState } from "react";
 import { Api } from "../api/client";
 import { formatDate } from "./SessionsPanel";
@@ -178,21 +179,7 @@ export default function SessionDetailPanel({
 
         <form onSubmit={handleAddSet}>
           <div className="form-group">
-            <label>Exercise</label>
-            <select
-              value={selectedExerciseId}
-              onChange={(e) => {
-                setSelectedExerciseId(e.target.value);
-                setSetNumber(1);
-              }}
-              required
-            >
-              {exercises.map((ex) => (
-                <option key={ex.id} value={ex.id}>
-                  {ex.name}
-                </option>
-              ))}
-            </select>
+            <ExercisePicker exercises={exercises} value={selectedExerciseId} onChange={setSelectedExerciseId} label="Exercise" />
           </div>
           <div className="form-row">
             <div className="form-group">

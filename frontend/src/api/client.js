@@ -146,8 +146,14 @@ export const Api = {
   },
 
   // --- Exercises ---
-  listExercises() {
-    return this.request("/exercises/");
+  async listExercises() {
+    const exercises = [];
+    const limit = 100;
+    while (true) {
+      const page = await this.request(`/exercises/?skip=${exercises.length}&limit=${limit}`);
+      exercises.push(...page);
+      if (page.length < limit) return exercises;
+    }
   },
 
   createExercise(name, muscleGroup) {

@@ -4,7 +4,7 @@
   gap: 10px;
 }
 
-.progress-controls select {
+.progress-controls input {
   width: auto;
   min-width: 180px;
 }
