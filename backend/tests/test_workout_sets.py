@@ -105,3 +105,20 @@ def test_list_workout_sets_wrong_owner_returns_404(client, auth_headers, other_u
 
     response = client.get(f"/api/v1/workout-sets/{session_id}", headers=other_user_headers)
     assert response.status_code == 404
+
+def test_delete_own_records(client, auth_headers, other_user_headers, sample_exercise):
+    sid = client.post("/api/v1/sessions/", headers=auth_headers, json={"date": "2026-12-12"}).json()["id"]
+    url = f"/api/v1/workout-sets/{sid}"
+    for n in (1, 2):
+        row = client.post(url, headers=auth_headers, json={
+            "exercise_id": sample_exercise["id"], "set_number": n, "weight": 10, "reps": 8,
+        }).json()
+    set_url = f"{url}/{row['id']}"
+    session_url = f"/api/v1/sessions/{sid}"
+    for target in (set_url, session_url):
+        assert client.delete(target).status_code == 401
+        assert client.delete(target, headers=other_user_headers).status_code == 404
+    assert client.delete(set_url, headers=auth_headers).status_code == 204
+    assert len(client.get(url, headers=auth_headers).json()) == 1
+    assert client.delete(session_url, headers=auth_headers).status_code == 204
+    assert client.get(session_url, headers=auth_headers).status_code == 404

@@ -39,3 +39,14 @@ def read_workout_session(
     if not result:
         raise HTTPException(status_code=404, detail="Session not found")
     return result
+
+@router.delete("/{session_id}", status_code=204)
+def delete_own_session(session_id: int, current_user: User = Depends(get_current_user),
+                       db: Session = Depends(get_session)):
+    workout = session_crud.get_session_for_user(db, session_id, current_user.id)
+    if workout is None:
+        raise HTTPException(404, "Session not found")
+    for workout_set in workout.sets:
+        db.delete(workout_set)
+    db.delete(workout)
+    db.commit()

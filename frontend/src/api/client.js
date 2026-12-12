@@ -134,6 +134,14 @@ export const Api = {
     return this.request("/sessions/");
   },
 
+  deleteSession(sessionId) {
+    return this.request(`/sessions/${sessionId}`, { method: "DELETE" });
+  },
+
+  deleteSet(sessionId, setId) {
+    return this.request(`/workout-sets/${sessionId}/${setId}`, { method: "DELETE" });
+  },
+
   getSession(sessionId) {
     return this.request(`/sessions/${sessionId}`);
   },

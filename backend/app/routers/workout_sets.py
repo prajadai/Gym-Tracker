@@ -7,6 +7,7 @@ from app.crud import session as session_crud
 from app.auth.dependencies import get_current_user
 from sqlalchemy.exc import IntegrityError
 from app.models.exercise import Exercise
+from app.models.workout_set import WorkoutSet
 from app.models.user import User
 
 router = APIRouter()
@@ -41,3 +42,15 @@ def list_workout_sets(
     if not workout_session:
         raise HTTPException(status_code=404, detail="Session not found")
     return workout_set_crud.get_sets_for_session(db, session_id)
+
+@router.delete("/{session_id}/{set_id}", status_code=204)
+def delete_own_set(session_id: int, set_id: int, current_user: User = Depends(get_current_user),
+                   db: Session = Depends(get_session)):
+    workout = session_crud.get_session_for_user(db, session_id, current_user.id)
+    if workout is None:
+        raise HTTPException(404, "Session not found")
+    workout_set = db.get(WorkoutSet, set_id)
+    if workout_set is None or workout_set.session_id != session_id:
+        raise HTTPException(404, "Set not found")
+    db.delete(workout_set)
+    db.commit()

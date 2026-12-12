@@ -12,6 +12,7 @@ export default function SessionDetailPanel({
   showToast,
 }) {
   const [session, setSession] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [loading, setLoading] = useState(true);
 
   // Add set form state
@@ -66,7 +67,7 @@ export default function SessionDetailPanel({
     return () => {
       cancelled = true;
     };
-  }, [selectedExerciseId]);
+  }, [selectedExerciseId, session]);
 
   useEffect(() => {
     const group = session?.exercises.find((item) => item.exercise_id === Number(selectedExerciseId));
@@ -93,6 +94,29 @@ export default function SessionDetailPanel({
       showToast(err.message, true);
     }
   };
+
+  async function deleteRecord(set, exerciseName) {
+    const message = set
+      ? `Delete set ${set.set_number} of ${exerciseName}?`
+      : `Delete the session for ${formatDate(session.date)} and all its sets?`;
+    if (deleting || !window.confirm(message)) return;
+    setDeleting(true);
+    try {
+      if (set) {
+        await Api.deleteSet(sessionId, set.id);
+        await fetchSession();
+        showToast("Set deleted");
+      } else {
+        await Api.deleteSession(sessionId);
+        showToast("Session deleted");
+        onBack();
+      }
+    } catch (err) {
+      showToast(err.message, true);
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   const handleAddExercise = async (e) => {
     e.preventDefault();
@@ -121,6 +145,8 @@ export default function SessionDetailPanel({
           <div className="session-detail-header">
             <div className="session-detail-date">{formatDate(session.date)}</div>
             {session.notes && <div className="session-card-notes">{session.notes}</div>}
+            <button type="button" className="btn-secondary" disabled={deleting}
+              onClick={() => deleteRecord()}>Delete session</button>
             <div className="session-summary-stats">
               <div className="stat-block">
                 <div className="stat-value">{session.total_exercises}</div>
@@ -151,6 +177,9 @@ export default function SessionDetailPanel({
                         </span>
                         <span>× {set.reps} reps</span>
                         {set.rpe != null && <span>RPE {set.rpe}</span>}
+                        <button type="button" className="btn-secondary" disabled={deleting}
+                          aria-label={`Delete set ${set.set_number} of ${group.exercise_name}`}
+                          onClick={() => deleteRecord(set, group.exercise_name)}>Delete set</button>
                       </div>
                     );
                   })}
