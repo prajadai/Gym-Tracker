@@ -131,7 +131,7 @@ export const Api = {
 
   // --- Sessions ---
   listSessions() {
-    return this.request("/sessions/");
+    return this.listPages("/sessions/");
   },
 
   deleteSession(sessionId) {
@@ -154,13 +154,17 @@ export const Api = {
   },
 
   // --- Exercises ---
-  async listExercises() {
-    const exercises = [];
+  listExercises() {
+    return this.listPages("/exercises/");
+  },
+
+  async listPages(path) {
+    const records = [];
     const limit = 100;
     while (true) {
-      const page = await this.request(`/exercises/?skip=${exercises.length}&limit=${limit}`);
-      exercises.push(...page);
-      if (page.length < limit) return exercises;
+      const page = await this.request(`${path}?skip=${records.length}&limit=${limit}`);
+      records.push(...page);
+      if (page.length < limit) return records;
     }
   },
 

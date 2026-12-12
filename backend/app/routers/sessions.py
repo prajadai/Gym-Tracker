@@ -1,5 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException
-from sqlmodel import Session
+from datetime import date
+from sqlalchemy import func
+from sqlmodel import Session, select
+from app.models.exercise import Exercise
+from app.models.session import WorkoutSession
+from app.models.workout_set import WorkoutSet
 from app.database import get_session
 from app.schemas.session import SessionCreate, SessionRead, SessionReadGrouped
 from app.crud import session as session_crud
@@ -27,6 +32,37 @@ def list_workout_sessions(
     db: Session = Depends(get_session),
 ):
     return session_crud.get_sessions(db, current_user.id, skip, limit)
+
+
+@router.get("/reminders")
+def training_reminders(today: date, current_user: User = Depends(get_current_user),
+                       db: Session = Depends(get_session)):
+    latest = func.max(WorkoutSession.date)
+    rows = db.exec(
+        select(Exercise.muscle_group, latest)
+        .select_from(WorkoutSet)
+        .join(Exercise, Exercise.id == WorkoutSet.exercise_id)
+        .join(WorkoutSession, WorkoutSession.id == WorkoutSet.session_id)
+        .where(WorkoutSession.user_id == current_user.id, WorkoutSession.date <= today,
+               Exercise.muscle_group.is_not(None), Exercise.muscle_group != "")
+        .group_by(Exercise.muscle_group)
+        .order_by(latest, Exercise.muscle_group)
+    ).all()
+    return [{"muscle_group": group, "days_since": (today - last).days}
+            for group, last in rows if (today - last).days >= 7]
+
+
+@router.delete("/day/{workout_date}", status_code=204)
+def delete_workout_day(workout_date: date, current_user: User = Depends(get_current_user),
+                       db: Session = Depends(get_session)):
+    workouts = db.exec(select(WorkoutSession).where(
+        WorkoutSession.user_id == current_user.id, WorkoutSession.date == workout_date
+    ).with_for_update()).all()
+    for workout in workouts:
+        for workout_set in workout.sets:
+            db.delete(workout_set)
+        db.delete(workout)
+    db.commit()
 
 
 @router.get("/{session_id}", response_model=SessionReadGrouped)

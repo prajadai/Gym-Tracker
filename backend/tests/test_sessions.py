@@ -94,3 +94,30 @@ def test_get_session_wrong_owner_returns_404_not_403(client, auth_headers, other
 
     response = client.get(f"/api/v1/sessions/{session_id}", headers=other_user_headers)
     assert response.status_code == 404
+
+def test_day_deletion_and_training_reminders(client, auth_headers, other_user_headers, sample_exercise):
+    base = "/api/v1/sessions/"
+    def log(day, headers, with_set=True):
+        sid = client.post(base, headers=headers, json={"date": day}).json()["id"]
+        if with_set:
+            result = client.post(f"/api/v1/workout-sets/{sid}", headers=headers, json={
+                "exercise_id": sample_exercise["id"], "set_number": 1, "weight": 20, "reps": 5})
+            assert result.status_code == 200
+        return sid
+
+    log("2026-12-01", auth_headers)
+    log("2026-12-08", auth_headers)
+    log("2026-12-08", auth_headers)
+    log("2026-12-12", auth_headers, False)
+    other = log("2026-12-08", other_user_headers)
+    def reminders(today):
+        return client.get(base + "reminders", headers=auth_headers, params={"today": today}).json()
+
+    assert reminders("2026-12-14") == []
+    assert reminders("2026-12-15") == [{"muscle_group": "Chest", "days_since": 7}]
+    assert reminders("2026-12-07") == []
+    assert client.delete(base + "day/2026-12-08").status_code == 401
+    assert client.delete(base + "day/2026-12-08", headers=auth_headers).status_code == 204
+    assert {s["date"] for s in client.get(base, headers=auth_headers).json()} == {"2026-12-01", "2026-12-12"}
+    assert client.get(base + str(other), headers=other_user_headers).json()["total_sets"] == 1
+    assert reminders("2026-12-15") == [{"muscle_group": "Chest", "days_since": 14}]

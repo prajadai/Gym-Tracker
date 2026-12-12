@@ -15,6 +15,7 @@ def get_sessions(db: Session, user_id: int, skip: int = 0, limit: int = 100) -> 
     statement = (
         select(WorkoutSession)
         .where(WorkoutSession.user_id == user_id)
+        .order_by(WorkoutSession.id)
         .offset(skip)
         .limit(limit)
     )

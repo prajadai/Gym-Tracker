@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 
-function toDateKey(dateObj) {
+export function toDateKey(dateObj) {
   const y = dateObj.getFullYear();
   const m = String(dateObj.getMonth() + 1).padStart(2, "0");
   const d = String(dateObj.getDate()).padStart(2, "0");

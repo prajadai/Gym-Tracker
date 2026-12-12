@@ -1,6 +1,6 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Api } from "../api/client";
-import CalendarWidget from "./CalendarWidget";
+import CalendarWidget, { toDateKey } from "./CalendarWidget";
 import BarbellLoader from "./BarbellLoader";
 
 export function formatDate(dateStr) {
@@ -21,9 +21,43 @@ export default function SessionsPanel({
   showToast,
 }) {
   const [modalOpen, setModalOpen] = useState(false);
-  const [sessionDate, setSessionDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [sessionDate, setSessionDate] = useState(() => toDateKey(new Date()));
   const [sessionNotes, setSessionNotes] = useState("");
   const [highlightedDate, setHighlightedDate] = useState(null);
+
+  const [reminders, setReminders] = useState([]);
+  const [deletingDay, setDeletingDay] = useState(false);
+  useEffect(() => {
+    let active = true;
+    async function refresh() {
+      try {
+        const data = await Api.request(`/sessions/reminders?today=${toDateKey(new Date())}`);
+        if (active) setReminders(data);
+      } catch (err) {
+        if (active) showToast(err.message, true);
+      }
+    }
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", refresh);
+    };
+  }, [sessions, showToast]);
+
+  async function deleteDay(day) {
+    if (deletingDay || !window.confirm(`Delete all your sessions and sets for ${formatDate(day)}?`)) return;
+    setDeletingDay(true);
+    try {
+      await Api.request(`/sessions/day/${day}`, { method: "DELETE" });
+      await onSessionsChanged();
+      showToast("Day’s workouts deleted");
+    } catch (err) {
+      showToast(err.message, true);
+    } finally {
+      setDeletingDay(false);
+    }
+  }
 
   const sortedSessions = useMemo(
     () => [...sessions].sort((a, b) => new Date(b.date) - new Date(a.date)),
@@ -31,7 +65,7 @@ export default function SessionsPanel({
   );
 
   const handleOpenModal = () => {
-    setSessionDate(new Date().toISOString().slice(0, 10));
+    setSessionDate(toDateKey(new Date()));
     setSessionNotes("");
     setModalOpen(true);
   };
@@ -65,6 +99,16 @@ export default function SessionsPanel({
         </button>
       </div>
 
+      {reminders.length > 0 && (
+        <aside className="card">
+          <h3>Training reminders</h3>
+          <p>It’s been at least a week since your last logged set for these muscle groups.</p>
+          <ul>{reminders.map(({ muscle_group, days_since }) => (
+            <li key={muscle_group}>{muscle_group} · {days_since} days ago</li>
+          ))}</ul>
+        </aside>
+      )}
+
       <CalendarWidget
         sessions={sessions}
         onSelectSession={onOpenSession}
@@ -79,11 +123,18 @@ export default function SessionsPanel({
             No sessions yet. Log your first workout to get started.
           </div>
         ) : (
-          sortedSessions.map((s) => {
+          sortedSessions.map((s, index) => {
             const isHighlighted = highlightedDate === s.date;
             return (
+              <React.Fragment key={s.id}>
+              {sortedSessions[index - 1]?.date !== s.date && (
+                <div className="panel-header">
+                  <h3>{formatDate(s.date)}</h3>
+                  <button type="button" className="btn-secondary" disabled={deletingDay}
+                    onClick={() => deleteDay(s.date)}>Delete day</button>
+                </div>
+              )}
               <div
-                key={s.id}
                 className="session-card"
                 data-date={s.date}
                 style={
@@ -98,6 +149,7 @@ export default function SessionsPanel({
                   {s.notes && <div className="session-card-notes">{s.notes}</div>}
                 </div>
               </div>
+              </React.Fragment>
             );
           })
         )}
