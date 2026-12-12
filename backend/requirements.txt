@@ -1,9 +1,10 @@
-﻿# Web framework
+# Web framework
 fastapi==0.139.2
 uvicorn[standard]==0.51.0
 
 # ORM / migrations
 sqlmodel==0.0.39
+SQLAlchemy==2.0.59
 alembic==1.18.5
 
 # Settings / validation
@@ -18,5 +19,12 @@ bcrypt==5.0.0
 # Required by FastAPI's OAuth2PasswordRequestForm (form-encoded login body)
 python-multipart==0.0.32
 
-# database
-psycopg2-binary==2.9.10
+# Validation and rate limiting
+email-validator==2.4.0
+limits==5.8.0
+
+# PostgreSQL
+psycopg2-binary==2.9.13
+
+# Recommendation model loading
+joblib==1.6.0

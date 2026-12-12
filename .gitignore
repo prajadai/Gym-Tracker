@@ -1,25 +1,47 @@
-# Environment & secrets
+# Local configuration
 .env
 .env.*
 !.env.example
 
-# Database
+# Databases, journals and backups
 *.db
+*.db-*
+*.sqlite
 *.sqlite3
+*.sqlite3-*
+*.dump
+backend/backups/
 
 # Python
-__pycache__/
-.pytest_cache/
-*.pyc
-env1/
+.venv/
 venv/
+env1/
+__pycache__/
+*.py[cod]
 *.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
 
-# IDE
+# Frontend dependencies and builds
+node_modules/
+dist/
+
+# Local tools
+.DS_Store
 .vscode/
 .idea/
+*.log
 
-node_modules/
-frontend/node_modules/
-dist/
-frontend/dist/
+# Local credentials and generated files
+*.key
+*.pem
+*.p12
+*.sqlite-*
+*.sql.gz
+*.bak
+.coverage.*
+.ruff_cache/
+.mypy_cache/
+.vite/
+coverage/

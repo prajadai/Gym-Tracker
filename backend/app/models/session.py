@@ -12,7 +12,8 @@ class WorkoutSession(SQLModel, table=True):
     user_id: int = Field(foreign_key="user.id", index=True)
     date: datetime.date = Field(index=True)
     notes: Optional[str] = None
-    created_at: datetime.datetime = Field(default_factory=datetime.datetime.utcnow)
-
+    created_at: datetime.datetime = Field(
+        default_factory=lambda: datetime.datetime.now(datetime.timezone.utc)
+    )
     user: "User" = Relationship(back_populates="sessions")
     sets: list["WorkoutSet"] = Relationship(back_populates="session")

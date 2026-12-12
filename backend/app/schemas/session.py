@@ -1,11 +1,12 @@
 import datetime
 from typing import Optional
+from pydantic import Field
 from sqlmodel import SQLModel
 
 
 class SessionCreate(SQLModel):
     date: datetime.date
-    notes: Optional[str] = None
+    notes: Optional[str] = Field(default=None, max_length=2000)
 
 
 class SessionRead(SQLModel):

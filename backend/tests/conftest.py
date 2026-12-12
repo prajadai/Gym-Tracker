@@ -4,13 +4,24 @@ from sqlmodel import SQLModel, Session, create_engine
 from sqlmodel.pool import StaticPool
 
 from app.main import app
-from app.database import get_session
+from app.database import get_session, enable_foreign_keys
+from app.routers.auth import storage
+from app.auth.security import create_access_token
+from app.models.user import User
+from sqlalchemy import event
 
 # Importing app.models registers every table on SQLModel.metadata before
 # create_all() runs below - same reason app/models/__init__.py imports all
 # four model modules. Using `from app import models` (not `import app.models`)
 # so this doesn't rebind the `app` name above back to the package.
 from app import models  # noqa: F401
+
+
+@pytest.fixture(autouse=True)
+def disable_startup_sync(monkeypatch, request):
+    storage.reset()
+    if "client" in request.fixturenames:
+        monkeypatch.setattr("app.main.sync_super_admin", lambda: None)
 
 
 @pytest.fixture(name="session")
@@ -23,6 +34,7 @@ def session_fixture():
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
+    event.listen(engine, "connect", enable_foreign_keys)
     SQLModel.metadata.create_all(engine)
     with Session(engine) as session:
         yield session
@@ -76,9 +88,17 @@ def other_user_headers(client: TestClient) -> dict:
 
 
 @pytest.fixture
-def sample_exercise(client: TestClient) -> dict:
+def admin_headers(session):
+    admin = User(email="admin@example.com", hashed_password="unused", is_admin=True)
+    session.add(admin)
+    session.commit()
+    return {"Authorization": "Bearer " + create_access_token({"sub": str(admin.id)})}
+
+
+@pytest.fixture
+def sample_exercise(client: TestClient, admin_headers) -> dict:
     response = client.post(
-        "/api/v1/exercises/",
+        "/api/v1/exercises/", headers=admin_headers,
         json={"name": "Bench Press", "muscle_group": "Chest", "equipment": "Barbell"},
     )
     assert response.status_code == 200, response.text

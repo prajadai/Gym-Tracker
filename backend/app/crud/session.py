@@ -11,10 +11,6 @@ def create_session(db: Session, session_in: SessionCreate, user_id: int) -> Work
     return workout_session
 
 
-def get_session_by_id(db: Session, session_id: int) -> WorkoutSession | None:
-    return db.get(WorkoutSession, session_id)
-
-
 def get_sessions(db: Session, user_id: int, skip: int = 0, limit: int = 100) -> list[WorkoutSession]:
     statement = (
         select(WorkoutSession)

@@ -21,6 +21,12 @@ def delete_user(
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
+    if user.is_superadmin:
+        raise HTTPException(status_code=403, detail="Cannot delete a superadmin")
+
+    if user.is_admin and not current_admin.is_superadmin:
+        raise HTTPException(403, "Only the superadmin can delete administrators")
+
     # manually cascade: delete sets -> sessions -> user (no ON DELETE CASCADE set up)
     sessions = db.exec(select(WorkoutSession).where(WorkoutSession.user_id == user_id)).all()
     for s in sessions:
@@ -44,6 +50,8 @@ def delete_session(
     if not session_obj:
         raise HTTPException(status_code=404, detail="Session not found")
 
+    if session_obj.user.is_admin and not current_admin.is_superadmin:
+        raise HTTPException(403, "Protected administrator workout")
     sets = db.exec(select(WorkoutSet).where(WorkoutSet.session_id == session_id)).all()
     for st in sets:
         db.delete(st)
@@ -92,6 +100,8 @@ def delete_workout_set(
     if not workout_set:
         raise HTTPException(status_code=404, detail="Workout set not found")
 
+    if workout_set.session.user.is_admin and not current_admin.is_superadmin:
+        raise HTTPException(403, "Protected administrator workout")
     db.delete(workout_set)
     db.commit()
     return {"detail": f"Workout set {set_id} deleted"}

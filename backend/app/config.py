@@ -1,15 +1,44 @@
-from pydantic_settings import BaseSettings
+from functools import lru_cache
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    database_url: str = "sqlite:///./gym.db"
-    secret_key: str = "change-me-in-production"  # used later for JWT
-    admin_secret_key: str = "for-admin-only"
-    algorithm: str = "HS256"
-    access_token_expire_minutes: int = 30
-
-    class Config:
-        env_file = ".env"
+    superadmin_email: str | None = None
+    superadmin_password: str | None = None
 
 
-settings = Settings()
+    APP_NAME: str = "NextRep API"
+    ENV: str = "development"
+
+    ACCESS_SECRET_KEY: str = Field(min_length=1)
+    ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
+
+    database_url: str = "sqlite:///./nextrep.db"
+    CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
+
+    ML_MODEL_PATH: str = "app/artifacts/nextrep_coach.joblib"
+    ML_MIN_SESSIONS: int = 5
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        return [
+            origin.strip()
+            for origin in self.CORS_ORIGINS.split(",")
+            if origin.strip()
+        ]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+
+
+settings = get_settings()

@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import Session
+from app.auth.dependencies import get_current_admin
 from app.database import get_session
 from app.schemas.exercise import ExerciseCreate, ExerciseRead
 from app.crud import exercise as exercise_crud
@@ -7,7 +8,7 @@ from app.crud import exercise as exercise_crud
 router = APIRouter()
 
 
-@router.post("/", response_model=ExerciseRead)
+@router.post("/", response_model=ExerciseRead, dependencies=[Depends(get_current_admin)])
 def create_exercise(exercise_in: ExerciseCreate, session: Session = Depends(get_session)):
     existing = exercise_crud.get_exercise_by_name(session, exercise_in.name)
     if existing:

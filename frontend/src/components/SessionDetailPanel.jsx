@@ -67,6 +67,11 @@ export default function SessionDetailPanel({
     };
   }, [selectedExerciseId]);
 
+  useEffect(() => {
+    const group = session?.exercises.find((item) => item.exercise_id === Number(selectedExerciseId));
+    setSetNumber(1 + Math.max(0, ...(group?.sets || []).map((item) => item.set_number)));
+  }, [session, selectedExerciseId]);
+
   const handleAddSet = async (e) => {
     e.preventDefault();
     try {
@@ -239,7 +244,7 @@ export default function SessionDetailPanel({
         </form>
       </div>
 
-      <div className="card form-card">
+      {Api.isAdmin() && <div className="card form-card">
         <h3>Quick Add Exercise</h3>
         <form onSubmit={handleAddExercise}>
           <div className="form-row">
@@ -261,7 +266,7 @@ export default function SessionDetailPanel({
             </button>
           </div>
         </form>
-      </div>
+      </div>}
     </section>
   );
 }

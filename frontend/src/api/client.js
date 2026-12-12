@@ -1,4 +1,5 @@
-const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
+const apiRoot = (import.meta.env.VITE_API_URL || "http://localhost:8000").replace(/\/+$/, "");
+const API_BASE = apiRoot.endsWith("/api/v1") ? apiRoot : `${apiRoot}/api/v1`;
 const TOKEN_KEY = "nextrep_token";
 
 let expiryTimer = null;
@@ -35,6 +36,10 @@ export const Api = {
       clearTimeout(expiryTimer);
       expiryTimer = null;
     }
+  },
+
+  isAdmin() {
+    return decodeJwtPayload(this.getToken())?.is_admin === true;
   },
 
   isTokenValid() {
@@ -76,7 +81,7 @@ export const Api = {
 
     const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
 
-    if (res.status === 401) {
+    if (res.status === 401 && path !== "/auth/login") {
       this.clearToken();
       if (onSessionExpiredCallback) onSessionExpiredCallback();
       throw new Error("Session expired. Please log in again.");
@@ -103,7 +108,7 @@ export const Api = {
   // --- Auth ---
   async login(email, password) {
     const form = new URLSearchParams();
-    form.append("username", email);
+    form.append("username", email.trim());
     form.append("password", password);
 
     const data = await this.request("/auth/login", {
@@ -154,7 +159,7 @@ export const Api = {
 
   // --- Workout Sets ---
   createSet(sessionId, payload) {
-    return this.request(`/sessions/${sessionId}/sets`, {
+    return this.request(`/workout-sets/${sessionId}`, {
       method: "POST",
       body: JSON.stringify(payload),
     });
