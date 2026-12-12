@@ -45,3 +45,4 @@ dist/
 .mypy_cache/
 .vite/
 coverage/
+.neon

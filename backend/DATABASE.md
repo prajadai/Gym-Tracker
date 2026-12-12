@@ -45,3 +45,23 @@ apply outstanding migrations and test login, session ownership and admin protect
 If upgrading reports conflicts, review and resolve affected records before retrying.
 Only switch production DATABASE_URL after verification. Keep the original database
 available for rollback and account for any writes after the backup.
+
+## Neon connection
+
+Neon CLI manages the ignored repository-root `.env.local` and `.neon`.
+The root npm dependencies support `neon.ts`. Run `npm ci` at the root
+for Neon tooling, separately from the frontend installation.
+
+The default local API still uses `backend/.env`. On the hosted API, set
+`DATABASE_URL` from Neon's pooled connection and use the direct
+`DATABASE_URL_UNPOOLED` value as `DATABASE_URL` for the migration job.
+Use the hosting provider's secret settings. Never include either URL in
+Vite variables. Set production signing and superadmin credentials separately.
+Startup synchronizes the protected account, including its password.
+
+From backend, with the virtual environment activated, inspect the linked
+database revision without starting the API or syncing accounts.
+
+```sh
+python -c 'from dotenv import dotenv_values; from app.config import settings; from alembic import command; from alembic.config import Config; settings.database_url = dotenv_values("../.env.local")["DATABASE_URL_UNPOOLED"]; command.current(Config("alembic.ini"))'
+```
