@@ -1,0 +1,171 @@
+const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
+const TOKEN_KEY = "nextrep_token";
+
+let expiryTimer = null;
+let onSessionExpiredCallback = null;
+
+function decodeJwtPayload(token) {
+  try {
+    const base64Url = token.split(".")[1];
+    if (!base64Url) return null;
+    const base64 = base64Url.replace(/-/g, "+").replace(/_/g, "/");
+    return JSON.parse(atob(base64));
+  } catch {
+    return null;
+  }
+}
+
+export const Api = {
+  set onSessionExpired(fn) {
+    onSessionExpiredCallback = fn;
+  },
+
+  getToken() {
+    return localStorage.getItem(TOKEN_KEY);
+  },
+
+  setToken(token) {
+    localStorage.setItem(TOKEN_KEY, token);
+    this._scheduleExpiryLogout(token);
+  },
+
+  clearToken() {
+    localStorage.removeItem(TOKEN_KEY);
+    if (expiryTimer) {
+      clearTimeout(expiryTimer);
+      expiryTimer = null;
+    }
+  },
+
+  isTokenValid() {
+    const token = this.getToken();
+    if (!token) return false;
+    const payload = decodeJwtPayload(token);
+    if (!payload || !payload.exp) return true;
+    return payload.exp * 1000 > Date.now();
+  },
+
+  _scheduleExpiryLogout(token) {
+    if (expiryTimer) clearTimeout(expiryTimer);
+    const payload = decodeJwtPayload(token);
+    if (!payload || !payload.exp) return;
+
+    const msRemaining = payload.exp * 1000 - Date.now();
+    if (msRemaining <= 0) {
+      this.clearToken();
+      if (onSessionExpiredCallback) onSessionExpiredCallback();
+      return;
+    }
+
+    expiryTimer = setTimeout(() => {
+      this.clearToken();
+      if (onSessionExpiredCallback) onSessionExpiredCallback();
+    }, msRemaining);
+  },
+
+  async request(path, options = {}) {
+    const headers = { ...(options.headers || {}) };
+    if (!(options.body instanceof FormData) && !headers["Content-Type"]) {
+      headers["Content-Type"] = "application/json";
+    }
+
+    const token = this.getToken();
+    if (token) {
+      headers["Authorization"] = `Bearer ${token}`;
+    }
+
+    const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+
+    if (res.status === 401) {
+      this.clearToken();
+      if (onSessionExpiredCallback) onSessionExpiredCallback();
+      throw new Error("Session expired. Please log in again.");
+    }
+
+    const text = await res.text();
+    let data = null;
+    try {
+      data = text ? JSON.parse(text) : null;
+    } catch {
+      data = text;
+    }
+
+    if (!res.ok) {
+      const detail =
+        (data && typeof data === "object" && (data.detail || data.message)) ||
+        `Request failed (${res.status})`;
+      throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+    }
+
+    return data;
+  },
+
+  // --- Auth ---
+  async login(email, password) {
+    const form = new URLSearchParams();
+    form.append("username", email);
+    form.append("password", password);
+
+    const data = await this.request("/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: form,
+    });
+    if (data?.access_token) {
+      this.setToken(data.access_token);
+    }
+    return data;
+  },
+
+  register(email, password) {
+    return this.request("/auth/register", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    });
+  },
+
+  // --- Sessions ---
+  listSessions() {
+    return this.request("/sessions/");
+  },
+
+  getSession(sessionId) {
+    return this.request(`/sessions/${sessionId}`);
+  },
+
+  createSession(date, notes) {
+    return this.request("/sessions/", {
+      method: "POST",
+      body: JSON.stringify({ date, notes: notes || null }),
+    });
+  },
+
+  // --- Exercises ---
+  listExercises() {
+    return this.request("/exercises/");
+  },
+
+  createExercise(name, muscleGroup) {
+    return this.request("/exercises/", {
+      method: "POST",
+      body: JSON.stringify({ name, muscle_group: muscleGroup || null }),
+    });
+  },
+
+  // --- Workout Sets ---
+  createSet(sessionId, payload) {
+    return this.request(`/sessions/${sessionId}/sets`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  // --- Analytics & AI Coach ---
+  getExerciseProgress(exerciseId) {
+    return this.request(`/analytics/progress/${exerciseId}`);
+  },
+
+  getExerciseRecommendation(exerciseId) {
+    return this.request(`/analytics/recommendation/${exerciseId}`);
+  },
+};
