@@ -144,10 +144,12 @@ export default function SessionDetailPanel({
       ) : (
         <>
           <div className="session-detail-header">
-            <div className="session-detail-date">{formatDate(session.date)}</div>
+            <div className="record-actions">
+              <div className="session-detail-date">{formatDate(session.date)}</div>
+              <DeleteMenu label={`workout on ${formatDate(session.date)}`} disabled={deleting}
+                onClick={() => deleteRecord()}>Delete session</DeleteMenu>
+            </div>
             {session.notes && <div className="session-card-notes">{session.notes}</div>}
-            <DeleteMenu label={`workout on ${formatDate(session.date)}`} disabled={deleting}
-              onClick={() => deleteRecord()}>Delete session</DeleteMenu>
             <div className="session-summary-stats">
               <div className="stat-block">
                 <div className="stat-value">{session.total_exercises}</div>

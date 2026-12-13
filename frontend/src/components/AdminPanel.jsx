@@ -70,6 +70,7 @@ export default function AdminPanel({ exercises, onRecordsChanged }) {
       )}
       <div className="card">
         <label htmlFor="admin-user">User</label>
+        <div className="record-actions">
         <select id="admin-user" value={userId} onChange={(event) => {
           setUserId(event.target.value);
           setSessionId("");
@@ -85,9 +86,11 @@ export default function AdminPanel({ exercises, onRecordsChanged }) {
             remove(`users/${userId}`, `Permanently delete ${user.email} and all their workouts, sets and progress history?`,
               () => { setUserId(""); setSessionId(""); setExerciseId(""); })}>Delete user</DeleteMenu>
         )}
+        </div>
         {userId && (
           <>
             <label htmlFor="admin-workout">Workout</label>
+            <div className="record-actions">
             <select id="admin-workout" value={sessionId} onChange={(event) => setSessionId(event.target.value)}>
               <option value="">{sessions.data?.length === 0 ? "No workouts" : "Select a workout"}</option>
               {sessions.data?.map((session) => (
@@ -96,21 +99,24 @@ export default function AdminPanel({ exercises, onRecordsChanged }) {
                 </option>
               ))}
             </select>
-            {workout.data && (
-              <>
-                {canManage && <DeleteMenu label={`workout #${sessionId}`} disabled={busy}
+            {workout.data && canManage && <DeleteMenu label={`workout #${sessionId}`} disabled={busy}
                   onClick={() => remove(`sessions/${sessionId}`,
                     `Delete workout #${sessionId} on ${formatDate(workout.data.date)} and all its sets?`,
                     () => setSessionId(""))}>Delete workout</DeleteMenu>}
+            </div>
+            {workout.data && (
+              <>
                 {workout.data.notes && <p>{workout.data.notes}</p>}
                 {workout.data.total_sets === 0 && <p>No sets logged.</p>}
                 {workout.data.exercises.map((group) => (
                   <div className="exercise-group" key={group.exercise_id}>
+                    <div className="record-actions">
                     <h3>{group.exercise_name}{group.muscle_group ? ` · ${group.muscle_group}` : ""}</h3>
                     {canManage && <DeleteMenu label={group.exercise_name} disabled={busy}
                       onClick={() => remove(`sessions/${sessionId}/exercises/${group.exercise_id}`,
                         `Remove all ${group.exercise_name} sets from workout #${sessionId}?`)}>
                       Remove from workout</DeleteMenu>}
+                    </div>
                     {group.sets.map((set) => (
                       <div className="set-row" key={set.id}>
                         Set {set.set_number} · {set.weight} kg × {set.reps} reps

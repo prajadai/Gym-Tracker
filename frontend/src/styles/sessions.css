@@ -299,14 +299,21 @@
   cursor: default;
 }
 
-.delete-menu { display: inline-flex; vertical-align: middle; }
+.record-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.record-actions > select { flex: 1; min-width: 0; }
+.set-row .delete-menu { margin-inline-start: auto; }
+.delete-menu { display: inline-flex; position: relative; flex: none; vertical-align: middle; }
 .delete-menu-panel {
-  position: fixed;
-  inset: auto;
-  top: anchor(bottom);
-  right: anchor(right);
-  position-try-fallbacks: flip-block, flip-inline;
-  margin: 4px 0;
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 10;
+  width: max-content;
   padding: 5px;
   border: 1px solid var(--border);
   border-radius: var(--radius);

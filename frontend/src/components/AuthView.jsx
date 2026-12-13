@@ -2,12 +2,7 @@ import React, { useState } from "react";
 import { Api } from "../api/client";
 
 export default function AuthView({ onAuthenticated }) {
-  const [token] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get("reset"));
-  const [tab, setTab] = useState(token ? "reset" : "login");
-  const [notice, setNotice] = useState("");
-  React.useEffect(() => {
-    if (token) window.history.replaceState(null, "", window.location.pathname + window.location.search);
-  }, [token]);
+  const [tab, setTab] = useState("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -16,7 +11,6 @@ export default function AuthView({ onAuthenticated }) {
   const switchTab = (nextTab) => {
     setTab(nextTab);
     setPassword("");
-    setNotice("");
     setError("");
   };
 
@@ -25,19 +19,6 @@ export default function AuthView({ onAuthenticated }) {
     setError("");
     setSubmitting(true);
     try {
-      if (tab === "forgot" || tab === "reset") {
-        const resetting = tab === "reset";
-        const result = await Api.request(resetting ? "/auth/reset-password" : "/auth/forgot-password", {
-          method: "POST",
-          body: JSON.stringify(resetting ? { token, password } : { email }),
-        });
-        if (resetting) {
-          Api.clearToken();
-          switchTab("login");
-        }
-        setNotice(result.detail);
-        return;
-      }
       if (tab === "register") {
         await Api.register(email, password);
       }
@@ -61,10 +42,7 @@ export default function AuthView({ onAuthenticated }) {
           <h1>{{
             login: "Welcome back",
             register: "Create your account",
-            forgot: "Recover your account",
-            reset: "Set a new password",
           }[tab]}</h1>
-          {tab === "forgot" && <p>Enter the email you use for NextRep.</p>}
         </header>
 
         <div className="auth-tabs">
@@ -85,7 +63,7 @@ export default function AuthView({ onAuthenticated }) {
         </div>
 
         <form onSubmit={handleSubmit}>
-          {tab !== "reset" && <div className="form-group">
+          <div className="form-group">
             <label htmlFor="auth-email">Email address</label>
             <input
               id="auth-email"
@@ -96,9 +74,9 @@ export default function AuthView({ onAuthenticated }) {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
-          </div>}
-          {tab !== "forgot" && <div className="form-group">
-            <label htmlFor="auth-password">{tab === "reset" ? "New password" : "Password"}</label>
+          </div>
+          <div className="form-group">
+            <label htmlFor="auth-password">Password</label>
             <input
               id="auth-password"
               type="password"
@@ -108,19 +86,17 @@ export default function AuthView({ onAuthenticated }) {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
-          </div>}
-          {notice && <p role="status">{notice}</p>}
+          </div>
           {error && <p className="error-text" role="alert">{error}</p>}
           <button type="submit" className="btn-primary full-width" disabled={submitting}>
             {submitting
               ? "Please wait…"
               : tab === "login"
               ? "Log In"
-              : tab === "forgot" ? "Email reset link" : tab === "reset" ? "Save new password" : "Create Account"}
+              : "Create Account"}
           </button>
         </form>
-        {tab === "login" && <button type="button" className="auth-recover"
-          onClick={() => switchTab("forgot")}>Forgot password?</button>}
+
       </div>
     </section>
   );

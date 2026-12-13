@@ -15,7 +15,6 @@ export default function App() {
   });
 
   const [isAuthenticated, setIsAuthenticated] = useState(() => {
-    if (window.location.hash.startsWith("#reset=")) return false;
     const valid = Api.isTokenValid();
     if (valid) {
       Api._scheduleExpiryLogout(Api.getToken());

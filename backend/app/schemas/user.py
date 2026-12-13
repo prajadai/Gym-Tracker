@@ -22,14 +22,6 @@ class UserCreate(PasswordInput):
         return email.lower()
 
 
-class ResetPassword(PasswordInput):
-    token: str = Field(min_length=43, max_length=43)
-
-
-class RecoveryRequest(SQLModel):
-    email: EmailStr
-
-
 class UserRead(SQLModel):
     id: int
     email: str

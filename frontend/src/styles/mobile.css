@@ -36,9 +36,5 @@
   .progress-chart-card { position: relative; height: 240px; padding: 8px; }
   .modal-card { max-height: 90dvh; overflow-y: auto; }
   #toast { left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); }
-  .delete-menu-panel {
-    inset: auto 12px max(12px, env(safe-area-inset-bottom));
-    margin: 0;
-  }
-  .delete-menu-panel button { width: 100%; }
+
 }
