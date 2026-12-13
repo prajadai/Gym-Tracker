@@ -1,3 +1,4 @@
+import AdminPanel from "./components/AdminPanel";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Api } from "./api/client";
 import AuthView from "./components/AuthView";
@@ -14,6 +15,7 @@ export default function App() {
   });
 
   const [isAuthenticated, setIsAuthenticated] = useState(() => {
+    if (window.location.hash.startsWith("#reset=")) return false;
     const valid = Api.isTokenValid();
     if (valid) {
       Api._scheduleExpiryLogout(Api.getToken());
@@ -130,8 +132,10 @@ export default function App() {
             <div className="top-nav-left">
               {themeButton}
               <div className="brand-header">
-                <span className="brand-dot" />
-                <span className="brand-title">NextRep</span>
+                <span className="brand-barbell" aria-hidden="true" />
+                <button type="button" className="brand-title brand-home" onClick={handleBackToSessions}>
+                  NextRep
+                </button>
               </div>
             </div>
 
@@ -154,6 +158,10 @@ export default function App() {
               >
                 Progress
               </button>
+              {Api.isAdmin() && (
+                <button type="button" className={`nav-btn ${activeView === "admin-panel" ? "active" : ""}`}
+                  onClick={() => setActiveView("admin-panel")}>Admin</button>
+              )}
               <button
                 type="button"
                 className="btn-secondary"
@@ -184,6 +192,8 @@ export default function App() {
                 showToast={showToast}
               />
             )}
+
+            {activeView === "admin-panel" && Api.isAdmin() && <AdminPanel exercises={exercises} onRecordsChanged={() => Promise.all([loadExercises(), loadSessions()])} />}
 
             {activeView === "progress-panel" && (
               <ProgressPanel

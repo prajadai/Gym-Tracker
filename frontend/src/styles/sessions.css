@@ -230,3 +230,85 @@
   margin: 0 0 14px;
   font-size: 1.05rem;
 }
+.workout-row {
+  display: flex;
+  align-items: stretch;
+  padding: 0;
+}
+
+.workout-open {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: 16px 18px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.workout-actions {
+  position: relative;
+  align-self: center;
+  margin-right: 12px;
+}
+
+.workout-actions summary {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  min-height: 40px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  list-style: none;
+  cursor: pointer;
+}
+
+.workout-actions summary::-webkit-details-marker {
+  display: none;
+}
+
+.workout-actions-panel {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 4px);
+  right: 0;
+  display: grid;
+  gap: 8px;
+  width: min(240px, 70vw);
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  cursor: default;
+}
+
+.workout-actions-panel form {
+  display: grid;
+  gap: 8px;
+}
+
+.workout-actions-panel :disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.delete-menu { display: inline-flex; vertical-align: middle; }
+.delete-menu-panel {
+  position: fixed;
+  inset: auto;
+  top: anchor(bottom);
+  right: anchor(right);
+  position-try-fallbacks: flip-block, flip-inline;
+  margin: 4px 0;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+}

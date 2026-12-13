@@ -16,6 +16,9 @@ class User(SQLModel, table=True):
     )
     id: Optional[int] = Field(default=None, primary_key=True)
     email: str = Field(unique=True, index=True)
+    auth_version: int = Field(default=0, sa_column_kwargs={"server_default": "0"})
+    reset_digest: str | None = Field(default=None, max_length=64, unique=True, index=True)
+    reset_expires: int | None = None
     hashed_password: str
     is_admin: bool = Field(default=False, sa_column_kwargs={"server_default": false()})
     is_superadmin: bool = Field(default=False, sa_column_kwargs={"server_default": false()})

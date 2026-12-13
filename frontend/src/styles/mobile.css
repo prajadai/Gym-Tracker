@@ -1,0 +1,44 @@
+@media (max-width: 640px) {
+  .top-nav {
+    position: static;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 8px 12px;
+    gap: 4px;
+  }
+
+  .top-nav-left { justify-content: space-between; }
+  .nav-links { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
+  .nav-links button { padding-inline: 3px; }
+  button, .workout-actions summary { min-height: 44px; }
+  .btn-icon, .workout-actions summary { min-width: 44px; }
+  input, select { min-width: 0; max-width: 100%; min-height: 44px; font-size: 16px; }
+  .main-content { padding: 18px 12px max(32px, env(safe-area-inset-bottom)); }
+  .panel { min-width: 0; overflow-wrap: anywhere; }
+  .auth-container { min-height: 100svh; padding: 12px; }
+  .auth-card, .card.form-card, .exercise-group { padding: 14px; }
+  .calendar-card { padding: 10px; }
+  .calendar-grid, .calendar-weekdays { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
+  .calendar-day { height: 44px; max-height: none; aspect-ratio: auto; }
+  .form-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .form-row > input, .form-row > button { grid-column: 1 / -1; }
+  .form-group { min-width: 0; }
+  .set-row, .rec-header { flex-wrap: wrap; gap: 8px; }
+  .set-row .delete-menu { margin-inline-start: auto; }
+  .session-summary-stats, .progress-summary {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .progress-controls { width: 100%; flex-wrap: wrap; }
+  .progress-controls input { width: 100%; min-width: 0; }
+  .progress-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .progress-chart-card { position: relative; height: 240px; padding: 8px; }
+  .modal-card { max-height: 90dvh; overflow-y: auto; }
+  #toast { left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); }
+  .delete-menu-panel {
+    inset: auto 12px max(12px, env(safe-area-inset-bottom));
+    margin: 0;
+  }
+  .delete-menu-panel button { width: 100%; }
+}

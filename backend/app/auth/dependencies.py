@@ -27,7 +27,7 @@ def get_current_user(
         raise credentials_exception
 
     user = db.get(User, int(user_id))
-    if user is None:
+    if user is None or payload.get("v", 0) != user.auth_version:
         raise credentials_exception
     return user
 

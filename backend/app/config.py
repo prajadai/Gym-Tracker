@@ -8,6 +8,13 @@ class Settings(BaseSettings):
     superadmin_password: str | None = None
 
 
+    RESET_FRONTEND_URL: str = "http://localhost:5173"
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_FROM: str = ""
+    SMTP_USERNAME: str = ""
+    SMTP_PASSWORD: str = ""
+
     APP_NAME: str = "NextRep API"
     ENV: str = "development"
 

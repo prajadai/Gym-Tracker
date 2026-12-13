@@ -5,6 +5,7 @@ import "./styles/base.css";
 import "./styles/auth.css";
 import "./styles/sessions.css";
 import "./styles/progress.css";
+import "./styles/mobile.css";
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>

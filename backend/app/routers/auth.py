@@ -1,3 +1,12 @@
+import hashlib
+import secrets
+import time
+from fastapi import BackgroundTasks
+from sqlalchemy import update
+from sqlmodel import select
+from app.auth.security import hash_password
+from app.services.recovery_email import send_reset_email
+from app.schemas.user import RecoveryRequest, ResetPassword
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import OAuth2PasswordRequestForm
 from limits import parse
@@ -49,7 +58,7 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
     if (not user or len(form_data.password.encode()) > 72
             or not verify_password(form_data.password, user.hashed_password)):
         raise HTTPException(401, "Incorrect email or password")
-    token = create_access_token(data={"sub": str(user.id), "is_admin": user.is_admin})
+    token = create_access_token(data={"sub": str(user.id), "is_admin": user.is_admin, "v": user.auth_version})
     return {"access_token": token, "token_type": "bearer"}
 
 
@@ -59,3 +68,34 @@ def register_admin(payload: UserCreate, db: Session = Depends(get_session),
     if not actor.is_superadmin:
         raise HTTPException(403, "Superadmin privileges required")
     return create_account(db, payload, admin=True)
+
+
+@router.post("/forgot-password", dependencies=[Depends(throttle)])
+def forgot_password(payload: RecoveryRequest, tasks: BackgroundTasks, db: Session = Depends(get_session)):
+    if not settings.SMTP_HOST or not settings.SMTP_FROM:
+        raise HTTPException(503, "Password recovery email is not configured.")
+    user = user_crud.get_user_by_email(db, payload.email.lower())
+    if user and not user.is_superadmin:
+        token = secrets.token_urlsafe(32)
+        user.reset_digest = hashlib.sha256(token.encode()).hexdigest()
+        user.reset_expires = int(time.time()) + 900
+        db.commit()
+        tasks.add_task(send_reset_email, user.email, token)
+    return {"detail": "If this account supports email recovery, a reset link will arrive shortly."}
+
+
+@router.post("/reset-password", dependencies=[Depends(throttle)])
+def reset_password(payload: ResetPassword, db: Session = Depends(get_session)):
+    digest = hashlib.sha256(payload.token.encode()).hexdigest()
+    valid = (User.reset_digest == digest, User.reset_expires > int(time.time()), User.is_superadmin.is_(False))
+    invalid = HTTPException(400, "This reset link is invalid or expired. Request a new one.")
+    if db.exec(select(User.id).where(*valid)).first() is None:
+        raise invalid
+    result = db.execute(update(User).where(*valid).values(
+        hashed_password=hash_password(payload.password), reset_digest=None, reset_expires=None,
+        auth_version=User.auth_version + 1))
+    if not result.rowcount:
+        db.rollback()
+        raise invalid
+    db.commit()
+    return {"detail": "Password updated. Log in with your new password."}

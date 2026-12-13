@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException
 from datetime import date
-from sqlalchemy import func
+from sqlalchemy import case, func
 from sqlmodel import Session, select
 from app.models.exercise import Exercise
 from app.models.session import WorkoutSession
@@ -34,35 +34,35 @@ def list_workout_sessions(
     return session_crud.get_sessions(db, current_user.id, skip, limit)
 
 
+REMINDER_GROUPS = {
+    "Chest": ("chest",),
+    "Back": ("back", "lats", "middle back", "upper back", "lower back", "traps"),
+    "Biceps": ("biceps",),
+    "Triceps": ("triceps",),
+    "Shoulder": ("shoulder", "shoulders", "rotator cuff"),
+    "Legs": ("legs", "quadriceps", "quads", "hamstrings", "glutes", "calves",
+             "hip abductors", "hip adductors", "hip flexors", "shins"),
+}
+
+
 @router.get("/reminders")
 def training_reminders(today: date, current_user: User = Depends(get_current_user),
                        db: Session = Depends(get_session)):
+    muscle = func.lower(func.trim(Exercise.muscle_group))
+    category = case(*[(muscle.in_(groups), label) for label, groups in REMINDER_GROUPS.items()])
     latest = func.max(WorkoutSession.date)
     rows = db.exec(
-        select(Exercise.muscle_group, latest)
+        select(category, latest)
         .select_from(WorkoutSet)
         .join(Exercise, Exercise.id == WorkoutSet.exercise_id)
         .join(WorkoutSession, WorkoutSession.id == WorkoutSet.session_id)
         .where(WorkoutSession.user_id == current_user.id, WorkoutSession.date <= today,
-               Exercise.muscle_group.is_not(None), Exercise.muscle_group != "")
-        .group_by(Exercise.muscle_group)
-        .order_by(latest, Exercise.muscle_group)
+               category.is_not(None))
+        .group_by(category)
+        .order_by(latest, category)
     ).all()
     return [{"muscle_group": group, "days_since": (today - last).days}
             for group, last in rows if (today - last).days >= 7]
-
-
-@router.delete("/day/{workout_date}", status_code=204)
-def delete_workout_day(workout_date: date, current_user: User = Depends(get_current_user),
-                       db: Session = Depends(get_session)):
-    workouts = db.exec(select(WorkoutSession).where(
-        WorkoutSession.user_id == current_user.id, WorkoutSession.date == workout_date
-    ).with_for_update()).all()
-    for workout in workouts:
-        for workout_set in workout.sets:
-            db.delete(workout_set)
-        db.delete(workout)
-    db.commit()
 
 
 @router.get("/{session_id}", response_model=SessionReadGrouped)
@@ -86,3 +86,42 @@ def delete_own_session(session_id: int, current_user: User = Depends(get_current
         db.delete(workout_set)
     db.delete(workout)
     db.commit()
+
+
+@router.post("/{target_id}/merge/{source_id}", response_model=SessionRead)
+def merge_workout_sessions(target_id: int, source_id: int,
+                           current_user: User = Depends(get_current_user),
+                           db: Session = Depends(get_session)):
+    if target_id == source_id:
+        raise HTTPException(400, "Choose two different workouts")
+
+    workouts = db.exec(
+        select(WorkoutSession)
+        .where(WorkoutSession.id.in_([target_id, source_id]),
+               WorkoutSession.user_id == current_user.id)
+        .order_by(WorkoutSession.id)
+        .with_for_update()
+    ).all()
+    by_id = {workout.id: workout for workout in workouts}
+    if len(by_id) != 2:
+        raise HTTPException(404, "Workout not found")
+    target, source = by_id[target_id], by_id[source_id]
+    if target.date != source.date:
+        raise HTTPException(400, "Workouts must be on the same date")
+
+    last_number = {}
+    for workout_set in target.sets:
+        exercise_id = workout_set.exercise_id
+        last_number[exercise_id] = max(last_number.get(exercise_id, 0), workout_set.set_number)
+    for workout_set in sorted(source.sets, key=lambda row: (row.exercise_id, row.set_number)):
+        exercise_id = workout_set.exercise_id
+        last_number[exercise_id] = last_number.get(exercise_id, 0) + 1
+        workout_set.session = target
+        workout_set.set_number = last_number[exercise_id]
+
+    target.notes = "\n\n".join(note for note in (target.notes, source.notes) if note) or None
+    db.flush()
+    db.delete(source)
+    db.commit()
+    db.refresh(target)
+    return target

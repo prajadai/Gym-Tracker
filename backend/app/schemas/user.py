@@ -2,14 +2,8 @@ from sqlmodel import SQLModel
 from pydantic import EmailStr, Field, field_validator
 import datetime
 
-class UserCreate(SQLModel):
-    email: EmailStr
+class PasswordInput(SQLModel):
     password: str = Field(min_length=8, max_length=72)
-
-    @field_validator("email")
-    @classmethod
-    def normalize(cls, email):
-        return email.lower()
 
     @field_validator("password")
     @classmethod
@@ -17,6 +11,23 @@ class UserCreate(SQLModel):
         if len(password.encode()) > 72:
             raise ValueError("Password exceeds 72 bytes")
         return password
+
+
+class UserCreate(PasswordInput):
+    email: EmailStr
+
+    @field_validator("email")
+    @classmethod
+    def normalize(cls, email):
+        return email.lower()
+
+
+class ResetPassword(PasswordInput):
+    token: str = Field(min_length=43, max_length=43)
+
+
+class RecoveryRequest(SQLModel):
+    email: EmailStr
 
 
 class UserRead(SQLModel):

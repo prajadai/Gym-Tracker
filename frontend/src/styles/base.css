@@ -71,13 +71,24 @@ body {
   gap: 10px;
 }
 
-.brand-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 3px;
+.brand-barbell {
+  position: relative;
+  width: 32px;
+  height: 4px;
   background: var(--accent);
-  box-shadow: 0 0 12px var(--accent);
+  transform: rotate(-18deg);
 }
+.brand-barbell::before, .brand-barbell::after {
+  content: "";
+  position: absolute;
+  width: 5px;
+  height: 16px;
+  top: -6px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.brand-barbell::before { left: 4px; }
+.brand-barbell::after { right: 4px; }
 
 .brand-title {
   margin: 0;
@@ -463,4 +474,11 @@ select:focus {
   font-size: 0.8rem;
   color: var(--text-muted);
   letter-spacing: 0.04em;
+}
+.brand-home {
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
 }

@@ -1,3 +1,4 @@
+import DeleteMenu from "./DeleteMenu";
 import ExercisePicker from "./ExercisePicker";
 import React, { useEffect, useState } from "react";
 import { Api } from "../api/client";
@@ -44,12 +45,6 @@ export default function SessionDetailPanel({
   useEffect(() => {
     if (sessionId) fetchSession();
   }, [sessionId]);
-
-  useEffect(() => {
-    if (exercises.length && !selectedExerciseId) {
-      setSelectedExerciseId(String(exercises[0].id));
-    }
-  }, [exercises, selectedExerciseId]);
 
   useEffect(() => {
     if (!selectedExerciseId) {
@@ -145,8 +140,8 @@ export default function SessionDetailPanel({
           <div className="session-detail-header">
             <div className="session-detail-date">{formatDate(session.date)}</div>
             {session.notes && <div className="session-card-notes">{session.notes}</div>}
-            <button type="button" className="btn-secondary" disabled={deleting}
-              onClick={() => deleteRecord()}>Delete session</button>
+            <DeleteMenu label={`workout on ${formatDate(session.date)}`} disabled={deleting}
+              onClick={() => deleteRecord()}>Delete session</DeleteMenu>
             <div className="session-summary-stats">
               <div className="stat-block">
                 <div className="stat-value">{session.total_exercises}</div>
@@ -177,9 +172,9 @@ export default function SessionDetailPanel({
                         </span>
                         <span>× {set.reps} reps</span>
                         {set.rpe != null && <span>RPE {set.rpe}</span>}
-                        <button type="button" className="btn-secondary" disabled={deleting}
-                          aria-label={`Delete set ${set.set_number} of ${group.exercise_name}`}
-                          onClick={() => deleteRecord(set, group.exercise_name)}>Delete set</button>
+                        <DeleteMenu disabled={deleting}
+                          label={`set ${set.set_number} of ${group.exercise_name}`}
+                          onClick={() => deleteRecord(set, group.exercise_name)}>Delete set</DeleteMenu>
                       </div>
                     );
                   })}

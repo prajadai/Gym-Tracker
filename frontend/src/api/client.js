@@ -134,6 +134,10 @@ export const Api = {
     return this.listPages("/sessions/");
   },
 
+  mergeSessions(targetId, sourceId) {
+    return this.request(`/sessions/${targetId}/merge/${sourceId}`, { method: "POST" });
+  },
+
   deleteSession(sessionId) {
     return this.request(`/sessions/${sessionId}`, { method: "DELETE" });
   },

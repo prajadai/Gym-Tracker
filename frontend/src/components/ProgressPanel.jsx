@@ -15,18 +15,6 @@ export default function ProgressPanel({ exercises, theme = "dark", showToast }) 
   const canvasRef = useRef(null);
   const chartRef = useRef(null);
 
-  // Select the first exercise automatically once the exercise list loads
-  useEffect(() => {
-    if (!exercises.length) {
-      setSelectedId("");
-      return;
-    }
-    const stillExists = exercises.some((ex) => String(ex.id) === String(selectedId));
-    if (!selectedId || !stillExists) {
-      setSelectedId(String(exercises[0].id));
-    }
-  }, [exercises, selectedId]);
-
   // Fetch both progress history and AI Coach recommendation for the chosen exercise
   useEffect(() => {
     if (!selectedId) {
@@ -189,7 +177,9 @@ export default function ProgressPanel({ exercises, theme = "dark", showToast }) 
         </div>
       </div>
 
-      {loading ? (
+      {!selectedId ? (
+        <div className="empty-state">Search for an exercise to see its progress.</div>
+      ) : loading ? (
         <BarbellLoader label="Calculating progression…" />
       ) : !progressData || !progressData.history.length ? (
         <div className="empty-state">No sets logged for this exercise yet.</div>

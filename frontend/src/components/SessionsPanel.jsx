@@ -26,7 +26,7 @@ export default function SessionsPanel({
   const [highlightedDate, setHighlightedDate] = useState(null);
 
   const [reminders, setReminders] = useState([]);
-  const [deletingDay, setDeletingDay] = useState(false);
+  const [deletingWorkout, setDeletingWorkout] = useState(false);
   useEffect(() => {
     let active = true;
     async function refresh() {
@@ -45,23 +45,46 @@ export default function SessionsPanel({
     };
   }, [sessions, showToast]);
 
-  async function deleteDay(day) {
-    if (deletingDay || !window.confirm(`Delete all your sessions and sets for ${formatDate(day)}?`)) return;
-    setDeletingDay(true);
+  async function deleteWorkout(workout, label) {
+    if (deletingWorkout || !window.confirm(`Delete ${label} on ${formatDate(workout.date)} and all its sets?`)) return;
+    setDeletingWorkout(true);
     try {
-      await Api.request(`/sessions/day/${day}`, { method: "DELETE" });
+      await Api.deleteSession(workout.id);
       await onSessionsChanged();
-      showToast("Day’s workouts deleted");
+      showToast("Workout deleted");
     } catch (err) {
       showToast(err.message, true);
     } finally {
-      setDeletingDay(false);
+      setDeletingWorkout(false);
     }
   }
 
+  const [merging, setMerging] = useState(false);
+
+  async function mergeWorkout(event, source, label) {
+    event.preventDefault();
+    const destination = new FormData(event.currentTarget).get("destination");
+    if (!destination || merging || deletingWorkout) return;
+    const targetLabel = event.currentTarget.elements.destination.selectedOptions[0].text;
+    if (!window.confirm(`Merge ${label} into ${targetLabel}? Both workouts’ sets and notes will be kept in one workout.`)) return;
+    setMerging(true);
+    try {
+      await Api.mergeSessions(destination, source.id);
+      await onSessionsChanged();
+      showToast("Workouts merged");
+    } catch (err) {
+      showToast(err.message, true);
+    } finally {
+      setMerging(false);
+    }
+  }
+
+  const [viewDate, setViewDate] = useState(() => new Date());
+  const monthKey = toDateKey(viewDate).slice(0, 7);
   const sortedSessions = useMemo(
-    () => [...sessions].sort((a, b) => new Date(b.date) - new Date(a.date)),
-    [sessions]
+    () => sessions.filter((session) => session.date.slice(0, 7) === monthKey)
+      .sort((a, b) => b.date.localeCompare(a.date)),
+    [sessions, monthKey]
   );
 
   const handleOpenModal = () => {
@@ -99,6 +122,14 @@ export default function SessionsPanel({
         </button>
       </div>
 
+      <CalendarWidget
+        sessions={sortedSessions}
+        viewDate={viewDate}
+        onMonthChange={setViewDate}
+        onSelectSession={onOpenSession}
+        onHighlightDate={handleHighlightDate}
+      />
+
       {reminders.length > 0 && (
         <aside className="card">
           <h3>Training reminders</h3>
@@ -109,46 +140,62 @@ export default function SessionsPanel({
         </aside>
       )}
 
-      <CalendarWidget
-        sessions={sessions}
-        onSelectSession={onOpenSession}
-        onHighlightDate={handleHighlightDate}
-      />
-
       <div id="sessions-list">
         {loading ? (
           <BarbellLoader label="Loading sessions…" />
         ) : !sortedSessions.length ? (
           <div className="empty-state">
-            No sessions yet. Log your first workout to get started.
+            No workouts recorded for this month.
           </div>
         ) : (
-          sortedSessions.map((s, index) => {
-            const isHighlighted = highlightedDate === s.date;
+          sortedSessions.map((workout, index) => {
+            const startsDay = sortedSessions[index - 1]?.date !== workout.date;
+            const firstIndex = sortedSessions.findIndex((session) => session.date === workout.date);
+            const label = `Workout ${index - firstIndex + 1}`;
+            const destinations = sortedSessions.filter(
+              (session) => session.date === workout.date && session.id !== workout.id
+            );
             return (
-              <React.Fragment key={s.id}>
-              {sortedSessions[index - 1]?.date !== s.date && (
-                <div className="panel-header">
-                  <h3>{formatDate(s.date)}</h3>
-                  <button type="button" className="btn-secondary" disabled={deletingDay}
-                    onClick={() => deleteDay(s.date)}>Delete day</button>
-                </div>
-              )}
-              <div
-                className="session-card"
-                data-date={s.date}
-                style={
-                  isHighlighted
+              <React.Fragment key={workout.id}>
+                {startsDay && <h3>{formatDate(workout.date)}</h3>}
+                <div
+                  className="session-card workout-row"
+                  data-date={workout.date}
+                  style={highlightedDate === workout.date
                     ? { borderColor: "var(--accent)", background: "var(--surface-raised)" }
-                    : undefined
-                }
-                onClick={() => onOpenSession(s.id)}
-              >
-                <div>
-                  <div className="session-card-date">{formatDate(s.date)}</div>
-                  {s.notes && <div className="session-card-notes">{s.notes}</div>}
+                    : undefined}
+                >
+                  <button type="button" className="workout-open"
+                    onClick={() => onOpenSession(workout.id)}>
+                    <span className="session-card-date">{label}</span>
+                    {workout.notes && <span className="session-card-notes">{workout.notes}</span>}
+                  </button>
+                  <details className="workout-actions">
+                    <summary aria-label={`Actions for ${label} on ${formatDate(workout.date)}`}>⋯</summary>
+                    <div className="workout-actions-panel">
+                      <form onSubmit={(event) => mergeWorkout(event, workout, label)}>
+                        <select name="destination" defaultValue="" required
+                          disabled={!destinations.length || merging || deletingWorkout}
+                          aria-label={`Merge ${label} into`}>
+                          <option value="" disabled>Merge into…</option>
+                          {destinations.map((destination) => (
+                            <option key={destination.id} value={destination.id}>
+                              Workout {sortedSessions.indexOf(destination) - firstIndex + 1}
+                              {destination.notes ? ` · ${destination.notes}` : ""}
+                            </option>
+                          ))}
+                        </select>
+                        <button type="submit" className="btn-secondary"
+                          disabled={!destinations.length || merging || deletingWorkout}>
+                          Merge
+                        </button>
+                      </form>
+                      <button type="button" className="btn-secondary" disabled={deletingWorkout || merging}
+                        aria-label={`Delete ${label} on ${formatDate(workout.date)}`}
+                        onClick={() => deleteWorkout(workout, label)}>Delete workout</button>
+                    </div>
+                  </details>
                 </div>
-              </div>
               </React.Fragment>
             );
           })

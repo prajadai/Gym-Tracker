@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo } from "react";
 
 export function toDateKey(dateObj) {
   const y = dateObj.getFullYear();
@@ -7,8 +7,7 @@ export function toDateKey(dateObj) {
   return `${y}-${m}-${d}`;
 }
 
-export default function CalendarWidget({ sessions, onSelectSession, onHighlightDate }) {
-  const [viewDate, setViewDate] = useState(() => new Date());
+export default function CalendarWidget({ sessions, viewDate, onMonthChange, onSelectSession, onHighlightDate }) {
 
   const year = viewDate.getFullYear();
   const month = viewDate.getMonth();
@@ -77,7 +76,7 @@ export default function CalendarWidget({ sessions, onSelectSession, onHighlightD
         <button
           type="button"
           className="btn-icon"
-          onClick={() => setViewDate(new Date(year, month - 1, 1))}
+          onClick={() => onMonthChange(new Date(year, month - 1, 1))}
         >
           ‹
         </button>
@@ -85,7 +84,7 @@ export default function CalendarWidget({ sessions, onSelectSession, onHighlightD
         <button
           type="button"
           className="btn-icon"
-          onClick={() => setViewDate(new Date(year, month + 1, 1))}
+          onClick={() => onMonthChange(new Date(year, month + 1, 1))}
         >
           ›
         </button>
