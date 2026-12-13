@@ -1,3 +1,5 @@
+import RepCamera from "./RepCamera";
+import { movementFor } from "../camera/movements";
 import DeleteMenu from "./DeleteMenu";
 import ExercisePicker from "./ExercisePicker";
 import React, { useEffect, useState } from "react";
@@ -20,6 +22,10 @@ export default function SessionDetailPanel({
   const [selectedExerciseId, setSelectedExerciseId] = useState("");
   const [setNumber, setSetNumber] = useState(1);
   const [weight, setWeight] = useState("");
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const movement = movementFor(
+    exercises.find(ex => String(ex.id) === selectedExerciseId)?.name
+  );
   const [reps, setReps] = useState("");
   const [rpe, setRpe] = useState("");
 
@@ -203,8 +209,16 @@ export default function SessionDetailPanel({
 
         <form onSubmit={handleAddSet}>
           <div className="form-group">
-            <ExercisePicker exercises={exercises} value={selectedExerciseId} onChange={setSelectedExerciseId} label="Exercise" />
+            <ExercisePicker exercises={exercises} value={selectedExerciseId} onChange={(id) => { setCameraOpen(false); setSelectedExerciseId(id); }} label="Exercise" />
           </div>
+          {movement && (cameraOpen ? (
+            <RepCamera movement={movement} onCancel={() => setCameraOpen(false)} onFinish={(count) => {
+              setReps(String(count));
+              setCameraOpen(false);
+            }} />
+          ) : <button type="button" className="btn-secondary" onClick={() => setCameraOpen(true)}>
+            Count reps with camera
+          </button>)}
           <div className="form-row">
             <div className="form-group">
               <label>Set #</label>
@@ -249,7 +263,7 @@ export default function SessionDetailPanel({
               />
             </div>
           </div>
-          <button type="submit" className="btn-primary">
+          <button type="submit" className="btn-primary" disabled={movement && cameraOpen}>
             Add Set
           </button>
         </form>
