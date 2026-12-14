@@ -12,6 +12,7 @@ export default function ProgressPanel({ exercises, theme = "dark", showToast }) 
   const [recommendation, setRecommendation] = useState(null);
   const [loading, setLoading] = useState(false);
 
+  const timed = exercises.find(ex => String(ex.id) === selectedId)?.logging_mode === "timed";
   const canvasRef = useRef(null);
   const chartRef = useRef(null);
 
@@ -87,8 +88,8 @@ export default function ProgressPanel({ exercises, theme = "dark", showToast }) 
         ),
         datasets: [
           {
-            label: "Max weight (kg)",
-            data: filteredHistory.map((p) => p.max_weight),
+            label: timed ? "Total duration (s)" : "Max weight (kg)",
+            data: filteredHistory.map((p) => timed ? p.total_seconds : p.max_weight),
             borderColor: accent,
             backgroundColor: accentGlow,
             pointBackgroundColor: accent,
@@ -115,7 +116,7 @@ export default function ProgressPanel({ exercises, theme = "dark", showToast }) 
             padding: 10,
             displayColors: false,
             callbacks: {
-              label: (ctx) => `${ctx.parsed.y}kg`,
+              label: (ctx) => `${ctx.parsed.y}${timed ? "s" : "kg"}`,
             },
           },
         },
@@ -133,7 +134,7 @@ export default function ProgressPanel({ exercises, theme = "dark", showToast }) 
             ticks: {
               color: textMuted,
               font: { family: "JetBrains Mono", size: 11 },
-              callback: (val) => `${val}kg`,
+              callback: (val) => `${val}${timed ? "s" : "kg"}`,
             },
           },
         },
@@ -146,7 +147,7 @@ export default function ProgressPanel({ exercises, theme = "dark", showToast }) 
         chartRef.current = null;
       }
     };
-  }, [filteredHistory, theme]);
+  }, [filteredHistory, theme, timed]);
 
   if (!exercises.length) {
     return (
@@ -185,7 +186,7 @@ export default function ProgressPanel({ exercises, theme = "dark", showToast }) 
         <div className="empty-state">No sets logged for this exercise yet.</div>
       ) : (
         <>
-          {recommendation && (
+          {recommendation && !timed && (
             <div className={`recommendation-card status-${recommendation.status}`}>
               <div className="rec-header">
                 <strong>
@@ -210,12 +211,12 @@ export default function ProgressPanel({ exercises, theme = "dark", showToast }) 
             </div>
           )}
 
-          <div className="progress-summary">
+          {!timed && <div className="progress-summary">
             <div className="pb-block">
               <div className="pb-value">{progressData.personal_best_weight}kg</div>
               <div className="pb-label">Personal best</div>
             </div>
-          </div>
+          </div>}
 
           <div className="progress-chart-card">
             <canvas ref={canvasRef} />
@@ -228,9 +229,9 @@ export default function ProgressPanel({ exercises, theme = "dark", showToast }) 
               {[...filteredHistory].reverse().map((point) => (
                 <div key={point.session_id} className="progress-row">
                   <span className="row-date">{formatDate(point.date)}</span>
-                  <span className="row-max">{point.max_weight}kg</span>
+                  {!timed && <span className="row-max">{point.max_weight}kg</span>}
                   <span>{point.total_sets} sets</span>
-                  <span>{point.total_volume}kg vol</span>
+                  <span>{timed ? `${point.total_seconds} s total` : `${point.total_volume}kg vol`}</span>
                 </div>
               ))}
             </div>

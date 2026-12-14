@@ -39,7 +39,8 @@ def get_exercise_progress(db: Session, exercise_id: int, user_id: int) -> Exerci
             }
         entry = sessions_map[workout_session.id]
         entry["max_weight"] = max(entry["max_weight"], workout_set.weight)
-        entry["total_volume"] += workout_set.weight * workout_set.reps
+        entry["total_volume"] += workout_set.weight * (workout_set.reps or 0)
+        entry["total_seconds"] = entry.get("total_seconds", 0) + (workout_set.duration_seconds or 0)
         entry["total_sets"] += 1
 
     history = [ExerciseProgressPoint(**data) for data in sessions_map.values()]
@@ -64,6 +65,7 @@ def get_exercise_session_metrics(db: Session, exercise_id: int, user_id: int) ->
         .join(WorkoutSession, WorkoutSet.session_id == WorkoutSession.id)
         .where(WorkoutSet.exercise_id == exercise_id)
         .where(WorkoutSession.user_id == user_id)
+        .where(WorkoutSet.reps.is_not(None))
         .order_by(WorkoutSession.date, WorkoutSession.id, WorkoutSet.set_number)
     )
     rows = db.exec(statement).all()

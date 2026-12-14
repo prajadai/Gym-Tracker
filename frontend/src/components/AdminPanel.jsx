@@ -1,3 +1,4 @@
+import { setSummary } from "./setSummary";
 import DeleteMenu from "./DeleteMenu";
 import { useEffect, useState } from "react";
 import { Api } from "../api/client";
@@ -119,7 +120,7 @@ export default function AdminPanel({ exercises, onRecordsChanged }) {
                     </div>
                     {group.sets.map((set) => (
                       <div className="set-row" key={set.id}>
-                        Set {set.set_number} · {set.weight} kg × {set.reps} reps
+                        Set {set.set_number} · {setSummary(set)}
                         {set.rpe != null && ` · RPE ${set.rpe}`}
                         {canManage && <DeleteMenu label={`set ${set.set_number} of ${group.exercise_name}`} disabled={busy}
                           onClick={() => remove(`workout-sets/${set.id}`,

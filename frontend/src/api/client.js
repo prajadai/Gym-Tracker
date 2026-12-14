@@ -150,10 +150,10 @@ export const Api = {
     return this.request(`/sessions/${sessionId}`);
   },
 
-  createSession(date, notes) {
+  createSession(date, notes, name) {
     return this.request("/sessions/", {
       method: "POST",
-      body: JSON.stringify({ date, notes: notes || null }),
+      body: JSON.stringify({ date, notes: notes || null, name: name?.trim() || null }),
     });
   },
 

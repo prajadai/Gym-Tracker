@@ -22,6 +22,7 @@ export default function SessionsPanel({
 }) {
   const [modalOpen, setModalOpen] = useState(false);
   const [sessionDate, setSessionDate] = useState(() => toDateKey(new Date()));
+  const [sessionName, setSessionName] = useState("");
   const [sessionNotes, setSessionNotes] = useState("");
   const [highlightedDate, setHighlightedDate] = useState(null);
 
@@ -89,6 +90,7 @@ export default function SessionsPanel({
 
   const handleOpenModal = () => {
     setSessionDate(toDateKey(new Date()));
+    setSessionName("");
     setSessionNotes("");
     setModalOpen(true);
   };
@@ -96,7 +98,7 @@ export default function SessionsPanel({
   const handleCreateSession = async (e) => {
     e.preventDefault();
     try {
-      const created = await Api.createSession(sessionDate, sessionNotes);
+      const created = await Api.createSession(sessionDate, sessionNotes, sessionName);
       setModalOpen(false);
       showToast("Session created");
       await onSessionsChanged();
@@ -151,7 +153,7 @@ export default function SessionsPanel({
           sortedSessions.map((workout, index) => {
             const startsDay = sortedSessions[index - 1]?.date !== workout.date;
             const firstIndex = sortedSessions.findIndex((session) => session.date === workout.date);
-            const label = `Workout ${index - firstIndex + 1}`;
+            const label = workout.name || `Workout ${index - firstIndex + 1}`;
             const destinations = sortedSessions.filter(
               (session) => session.date === workout.date && session.id !== workout.id
             );
@@ -173,6 +175,16 @@ export default function SessionsPanel({
                   <details className="workout-actions">
                     <summary aria-label={`Actions for ${label} on ${formatDate(workout.date)}`}>⋯</summary>
                     <div className="workout-actions-panel">
+                      <button type="button" className="btn-secondary" onClick={async () => {
+                        const name = window.prompt("Workout name (up to 100 characters)", workout.name || "");
+                        if (!name?.trim()) return;
+                        if (name.trim().length > 100) return showToast("Use 100 characters or fewer.", true);
+                        try {
+                          await Api.request(`/sessions/${workout.id}`, { method: "PATCH", body: JSON.stringify({ name: name.trim() }) });
+                          await onSessionsChanged();
+                          showToast("Workout renamed");
+                        } catch (err) { showToast(err.message, true); }
+                      }}>Rename workout</button>
                       <form onSubmit={(event) => mergeWorkout(event, workout, label)}>
                         <select name="destination" defaultValue="" required
                           disabled={!destinations.length || merging || deletingWorkout}
@@ -180,7 +192,7 @@ export default function SessionsPanel({
                           <option value="" disabled>Merge into…</option>
                           {destinations.map((destination) => (
                             <option key={destination.id} value={destination.id}>
-                              Workout {sortedSessions.indexOf(destination) - firstIndex + 1}
+                              {destination.name || `Workout ${sortedSessions.indexOf(destination) - firstIndex + 1}`}
                               {destination.notes ? ` · ${destination.notes}` : ""}
                             </option>
                           ))}
@@ -207,6 +219,11 @@ export default function SessionsPanel({
           <div className="modal-card">
             <h3>New Workout Session</h3>
             <form onSubmit={handleCreateSession}>
+              <div className="form-group">
+                <label htmlFor="workout-name">Workout name (optional)</label>
+                <input id="workout-name" maxLength={100} placeholder="e.g. Upper body"
+                  value={sessionName} onChange={(event) => setSessionName(event.target.value)} />
+              </div>
               <div className="form-group">
                 <label>Date</label>
                 <input

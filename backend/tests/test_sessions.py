@@ -193,3 +193,16 @@ def test_reminders_group_related_exercises_and_exclude_core(client, auth_headers
     result = client.get("/api/v1/sessions/reminders?today=2026-12-10", headers=auth_headers)
     assert result.json() == [{"muscle_group": "Legs", "days_since": 8},
                              {"muscle_group": "Shoulder", "days_since": 7}]
+
+
+def test_workout_name(client, auth_headers, other_user_headers):
+    base = "/api/v1/sessions/"
+    created = client.post(base, json={"name": "  Push day  ", "date": "2026-12-14"}, headers=auth_headers).json()
+    assert created["name"] == "Push day"
+    url = base + str(created["id"])
+    assert client.patch(url, json={"name": "Private"}, headers=other_user_headers).status_code == 404
+    for invalid in ["  ", "x" * 101]:
+        assert client.patch(url, json={"name": invalid}, headers=auth_headers).status_code == 422
+    assert client.patch(url, json={"name": "Upper body"}, headers=auth_headers).status_code == 200
+    assert client.get(url, headers=auth_headers).json()["name"] == "Upper body"
+    assert client.get(base, headers=auth_headers).json()[0]["name"] == "Upper body"

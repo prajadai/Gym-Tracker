@@ -1,3 +1,4 @@
+import { setSummary } from "./setSummary";
 import RepCamera from "./RepCamera";
 import { movementFor } from "../camera/movements";
 import DeleteMenu from "./DeleteMenu";
@@ -23,11 +24,43 @@ export default function SessionDetailPanel({
   const [setNumber, setSetNumber] = useState(1);
   const [weight, setWeight] = useState("");
   const [cameraOpen, setCameraOpen] = useState(false);
-  const movement = movementFor(
-    exercises.find(ex => String(ex.id) === selectedExerciseId)?.name
-  );
+  const exercise = exercises.find(ex => String(ex.id) === selectedExerciseId);
+  const timed = exercise?.logging_mode === "timed";
+  const optionalWeight = timed || exercise?.logging_mode === "bodyweight";
+  const movement = !timed && movementFor(exercise?.name);
+  const [previous, setPrevious] = useState([]);
+  const [saving, setSaving] = useState(false);
+  const [rest, setRest] = useState(() => Number(localStorage.getItem("nextrep_rest_seconds")) || 0);
+  const [restEnd, setRestEnd] = useState(null);
+  const [remaining, setRemaining] = useState(null);
   const [reps, setReps] = useState("");
   const [rpe, setRpe] = useState("");
+
+  useEffect(() => {
+    if (!restEnd) return;
+    function tick() {
+      const seconds = Math.max(0, Math.ceil((restEnd - Date.now()) / 1000));
+      setRemaining(seconds);
+      if (!seconds) setRestEnd(null);
+    }
+    tick();
+    const interval = setInterval(tick, 250);
+    return () => clearInterval(interval);
+  }, [restEnd]);
+
+  useEffect(() => {
+    let current = true;
+    setPrevious([]);
+    setWeight("");
+    setReps("");
+    setRpe("");
+    if (selectedExerciseId) {
+      Api.request(`/workout-sets/${sessionId}/previous/${selectedExerciseId}`)
+        .then(rows => { if (current) setPrevious(rows); })
+        .catch(error => { if (current) showToast(error.message, true); });
+    }
+    return () => { current = false; };
+  }, [sessionId, selectedExerciseId, showToast]);
 
   // Live AI recommendation for currently selected exercise
   const [liveRec, setLiveRec] = useState(null);
@@ -77,23 +110,29 @@ export default function SessionDetailPanel({
 
   const handleAddSet = async (e) => {
     e.preventDefault();
+    if (saving) return;
+    setSaving(true);
     try {
       await Api.createSet(sessionId, {
         exercise_id: parseInt(selectedExerciseId, 10),
         set_number: parseInt(setNumber, 10),
-        weight: parseFloat(weight),
-        reps: parseInt(reps, 10),
+        weight: weight === "" ? null : Number(weight),
+        [timed ? "duration_seconds" : "reps"]: Number(reps),
         rpe: rpe !== "" ? parseFloat(rpe) : null,
       });
       showToast("Set logged");
       setSetNumber((prev) => Number(prev) + 1);
-      setWeight("");
+      if (rest > 0) {
+        setRemaining(rest);
+        setRestEnd(Date.now() + rest * 1000);
+      }
       setReps("");
       setRpe("");
       await fetchSession();
     } catch (err) {
       showToast(err.message, true);
     }
+    finally { setSaving(false); }
   };
 
   async function deleteRecord(set, exerciseName) {
@@ -145,7 +184,7 @@ export default function SessionDetailPanel({
         <>
           <div className="session-detail-header">
             <div className="record-actions">
-              <div className="session-detail-date">{formatDate(session.date)}</div>
+              <div className="session-detail-date">{session.name && <>{session.name} · </>}{formatDate(session.date)}</div>
               <DeleteMenu label={`workout on ${formatDate(session.date)}`} disabled={deleting}
                 onClick={() => deleteRecord()}>Delete session</DeleteMenu>
             </div>
@@ -175,10 +214,10 @@ export default function SessionDetailPanel({
                     return (
                       <div key={set.id || idx} className="set-row">
                         <span>Set {set.set_number}</span>
-                        <span className={`weight-stamp ${isTop ? "is-pr" : ""}`}>
+                        {set.weight > 0 && <span className={`weight-stamp ${isTop ? "is-pr" : ""}`}>
                           {set.weight}kg
-                        </span>
-                        <span>× {set.reps} reps</span>
+                        </span>}
+                        <span>{set.duration_seconds != null ? `${set.duration_seconds} s` : `${set.reps} reps`}</span>
                         {set.rpe != null && <span>RPE {set.rpe}</span>}
                         <DeleteMenu disabled={deleting}
                           label={`set ${set.set_number} of ${group.exercise_name}`}
@@ -195,7 +234,7 @@ export default function SessionDetailPanel({
 
       <div className="card form-card">
         <h3>Log Set</h3>
-        {liveRec && (
+        {liveRec && !timed && (
           <div className={`recommendation-card status-${liveRec.status}`}>
             <div className="rec-header">
               <strong>
@@ -213,6 +252,7 @@ export default function SessionDetailPanel({
           <div className="form-group">
             <ExercisePicker exercises={exercises} value={selectedExerciseId} onChange={(id) => { setCameraOpen(false); setSelectedExerciseId(id); }} label="Exercise" />
           </div>
+          {previous.length > 0 && <p>Last workout · {previous.map(setSummary).join(" · ")}</p>}
           {movement && (cameraOpen ? (
             <RepCamera movement={movement} onCancel={() => setCameraOpen(false)} onFinish={(count) => {
               setReps(String(count));
@@ -233,22 +273,24 @@ export default function SessionDetailPanel({
               />
             </div>
             <div className="form-group">
-              <label>Weight (kg)</label>
+              <label htmlFor="set-weight">{optionalWeight ? "Added weight (kg, optional)" : "Weight (kg)"}</label>
               <input
                 type="number"
+                id="set-weight"
                 step="0.5"
                 min="0"
-                required
+                required={!optionalWeight}
                 value={weight}
                 onChange={(e) => setWeight(e.target.value)}
               />
             </div>
             <div className="form-group">
-              <label>Reps</label>
+              <label htmlFor="set-measure">{timed ? "Duration (seconds)" : "Reps"}</label>
               <input
                 type="number"
                 min="1"
                 required
+                id="set-measure"
                 value={reps}
                 onChange={(e) => setReps(e.target.value)}
               />
@@ -265,7 +307,24 @@ export default function SessionDetailPanel({
               />
             </div>
           </div>
-          <button type="submit" className="btn-primary" disabled={movement && cameraOpen}>
+          <label className="form-group">Rest after each set
+            <select value={rest} onChange={event => {
+              const seconds = Number(event.target.value);
+              setRest(seconds);
+              setRestEnd(null);
+              setRemaining(null);
+              localStorage.setItem("nextrep_rest_seconds", String(seconds));
+            }}>
+              <option value={0}>Off</option>
+              {[30, 60, 90, 120, 180].map(seconds => <option key={seconds} value={seconds}>{seconds} seconds</option>)}
+            </select>
+          </label>
+          {restEnd && <p>Rest · {remaining}s remaining <button type="button" onClick={() => {
+            setRestEnd(null);
+            setRemaining(null);
+          }}>Skip</button></p>}
+          {remaining === 0 && <p role="status">Rest complete</p>}
+          <button type="submit" className="btn-primary" disabled={saving || (movement && cameraOpen)}>
             Add Set
           </button>
         </form>

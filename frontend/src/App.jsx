@@ -1,3 +1,4 @@
+import MealsPanel from "./components/MealsPanel";
 import AdminPanel from "./components/AdminPanel";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Api } from "./api/client";
@@ -157,6 +158,8 @@ export default function App() {
               >
                 Progress
               </button>
+              <button type="button" className={`nav-btn ${activeView === "meals-panel" ? "active" : ""}`}
+                onClick={() => setActiveView("meals-panel")}>Meals</button>
               {Api.isAdmin() && (
                 <button type="button" className={`nav-btn ${activeView === "admin-panel" ? "active" : ""}`}
                   onClick={() => setActiveView("admin-panel")}>Admin</button>
@@ -191,6 +194,8 @@ export default function App() {
                 showToast={showToast}
               />
             )}
+
+            {activeView === "meals-panel" && <MealsPanel showToast={showToast} />}
 
             {activeView === "admin-panel" && Api.isAdmin() && <AdminPanel exercises={exercises} onRecordsChanged={() => Promise.all([loadExercises(), loadSessions()])} />}
 

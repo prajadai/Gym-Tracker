@@ -9,6 +9,7 @@ class ExerciseProgressPoint(SQLModel):
     date: datetime.date
     max_weight: float
     total_volume: float   # sum of (weight * reps) across all sets that day
+    total_seconds: int = 0
     total_sets: int
 
 

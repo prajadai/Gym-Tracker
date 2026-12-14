@@ -6,7 +6,7 @@ from app.models.exercise import Exercise
 from app.models.session import WorkoutSession
 from app.models.workout_set import WorkoutSet
 from app.database import get_session
-from app.schemas.session import SessionCreate, SessionRead, SessionReadGrouped
+from app.schemas.session import SessionCreate, SessionRead, SessionReadGrouped, SessionRename
 from app.crud import session as session_crud
 from app.auth.dependencies import get_current_user
 from app.models.user import User
@@ -75,6 +75,18 @@ def read_workout_session(
     if not result:
         raise HTTPException(status_code=404, detail="Session not found")
     return result
+
+@router.patch("/{session_id}", response_model=SessionRead)
+def rename_workout(session_id: int, changes: SessionRename,
+                   current_user: User = Depends(get_current_user), db: Session = Depends(get_session)):
+    workout = session_crud.get_session_for_user(db, session_id, current_user.id)
+    if workout is None:
+        raise HTTPException(404, "Session not found")
+    workout.name = changes.name
+    db.commit()
+    db.refresh(workout)
+    return workout
+
 
 @router.delete("/{session_id}", status_code=204)
 def delete_own_session(session_id: int, current_user: User = Depends(get_current_user),

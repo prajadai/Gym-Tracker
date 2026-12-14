@@ -49,6 +49,7 @@ def get_session_grouped_by_exercise(db: Session, session_id: int, user_id: int) 
                 set_number=workout_set.set_number,
                 weight=workout_set.weight,
                 reps=workout_set.reps,
+                duration_seconds=workout_set.duration_seconds,
                 rpe=workout_set.rpe,
             )
         )
@@ -58,6 +59,7 @@ def get_session_grouped_by_exercise(db: Session, session_id: int, user_id: int) 
     return SessionReadGrouped(
         id=workout_session.id,
         date=workout_session.date,
+        name=workout_session.name,
         notes=workout_session.notes,
         total_exercises=len(exercise_list),
         total_sets=sum(len(group.sets) for group in exercise_list),

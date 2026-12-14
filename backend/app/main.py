@@ -1,4 +1,9 @@
-from contextlib import asynccontextmanager
+import asyncio
+import logging
+import os
+from contextlib import asynccontextmanager, suppress
+from urllib.request import urlopen
+
 from pydantic import EmailStr, TypeAdapter
 
 from fastapi import FastAPI
@@ -9,7 +14,7 @@ from app.auth.security import hash_password, verify_password
 from app.config import settings
 from app.database import engine
 from app.models.user import User
-from app.routers import admin, analytics, auth, exercises, sessions, workout_sets
+from app.routers import admin, analytics, auth, exercises, meals, sessions, workout_sets
 
 
 def sync_super_admin() -> None:
@@ -41,10 +46,37 @@ def sync_super_admin() -> None:
         session.commit()
 
 
+def ping_backend(url: str) -> None:
+    with urlopen(url, timeout=10) as response:
+        response.read(256)
+
+
+async def keep_render_awake(url: str) -> None:
+    delay = 14 * 60
+    while True:
+        await asyncio.sleep(delay)
+        try:
+            await asyncio.to_thread(ping_backend, url)
+            delay = 14 * 60
+        except OSError:
+            logging.getLogger(__name__).warning("Render keep-alive request failed")
+            delay = 30
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     sync_super_admin()
-    yield
+    public_url = os.getenv("RENDER_EXTERNAL_URL")
+    if not public_url:
+        yield
+        return
+    task = asyncio.create_task(keep_render_awake(public_url.rstrip("/") + "/"))
+    try:
+        yield
+    finally:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
 
 
 app = FastAPI(
@@ -85,3 +117,4 @@ app.include_router(sessions.router, prefix="/api/v1/sessions", tags=["sessions"]
 app.include_router(workout_sets.router, prefix="/api/v1/workout-sets", tags=["workout-sets"])
 app.include_router(analytics.router, prefix="/api/v1/analytics", tags=["analytics"])
 app.include_router(admin.router, prefix="/api/v1/admin", tags=["admin"])
+app.include_router(meals.router, prefix="/api/v1/meals", tags=["meals"])

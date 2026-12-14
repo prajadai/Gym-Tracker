@@ -9,12 +9,14 @@ class Settings(BaseSettings):
 
 
 
+    gemini_api_key: str | None = None
+
     APP_NAME: str = "NextRep API"
     ENV: str = "development"
 
     ACCESS_SECRET_KEY: str = Field(min_length=1)
     ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 120
 
     database_url: str = "sqlite:///./nextrep.db"
     CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"

@@ -1,5 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException
-from sqlmodel import Session
+from sqlmodel import Session, select
+from sqlalchemy import and_, or_
+from app.models.session import WorkoutSession
+from app.services.set_logging import logging_mode
 from app.database import get_session
 from app.schemas.workout_set import WorkoutSetCreate, WorkoutSetRead
 from app.crud import workout_set as workout_set_crud
@@ -23,8 +26,19 @@ def create_workout_set(
     workout_session = session_crud.get_session_for_user(db, session_id, current_user.id)
     if not workout_session:
         raise HTTPException(status_code=404, detail="Session not found")
-    if not db.get(Exercise, set_in.exercise_id):
+    exercise = db.get(Exercise, set_in.exercise_id)
+    if not exercise:
         raise HTTPException(404, "Exercise not found")
+    mode = logging_mode(exercise.name, exercise.equipment)
+    if mode == "timed":
+        if set_in.duration_seconds is None or set_in.reps is not None:
+            raise HTTPException(422, "Enter the duration in seconds for this exercise")
+    elif set_in.reps is None or set_in.duration_seconds is not None:
+        raise HTTPException(422, "Enter reps for this exercise")
+    if set_in.weight is None:
+        if mode == "weighted":
+            raise HTTPException(422, "Enter the weight for this exercise")
+        set_in.weight = 0
     try:
         return workout_set_crud.create_workout_set(db, set_in, session_id)
     except IntegrityError:
@@ -54,3 +68,20 @@ def delete_own_set(session_id: int, set_id: int, current_user: User = Depends(ge
         raise HTTPException(404, "Set not found")
     db.delete(workout_set)
     db.commit()
+
+
+@router.get("/{session_id}/previous/{exercise_id}", response_model=list[WorkoutSetRead])
+def previous_sets(session_id: int, exercise_id: int, current_user: User = Depends(get_current_user),
+                  db: Session = Depends(get_session)):
+    current = session_crud.get_session_for_user(db, session_id, current_user.id)
+    if current is None:
+        raise HTTPException(404, "Session not found")
+    previous = db.exec(select(WorkoutSession.id).join(WorkoutSet)
+        .where(WorkoutSession.user_id == current_user.id, WorkoutSet.exercise_id == exercise_id,
+               or_(WorkoutSession.date < current.date,
+                   and_(WorkoutSession.date == current.date, WorkoutSession.id < current.id)))
+        .order_by(WorkoutSession.date.desc(), WorkoutSession.id.desc()).limit(1)).first()
+    if previous is None:
+        return []
+    return db.exec(select(WorkoutSet).where(WorkoutSet.session_id == previous,
+        WorkoutSet.exercise_id == exercise_id).order_by(WorkoutSet.set_number)).all()

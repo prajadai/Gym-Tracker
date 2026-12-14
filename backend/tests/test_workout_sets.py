@@ -122,3 +122,31 @@ def test_delete_own_records(client, auth_headers, other_user_headers, sample_exe
     assert len(client.get(url, headers=auth_headers).json()) == 1
     assert client.delete(session_url, headers=auth_headers).status_code == 204
     assert client.get(session_url, headers=auth_headers).status_code == 404
+
+
+def test_timed_bodyweight_and_previous_workout(client, session, auth_headers, other_user_headers):
+    from app.models.exercise import Exercise
+    hold = Exercise(name="Dead Hang")
+    push = Exercise(name="Push-Up", equipment="Bodyweight")
+    session.add_all([hold, push])
+    session.commit()
+    hold_id, push_id = hold.id, push.id
+    def workout(day):
+        return client.post("/api/v1/sessions/", json={"date": day}, headers=auth_headers).json()["id"]
+    previous = workout("2026-12-12")
+    current = workout("2026-12-13")
+    future = workout("2026-12-14")
+    def log(sid, exercise, **fields):
+        return client.post(f"/api/v1/workout-sets/{sid}", headers=auth_headers,
+                           json={"exercise_id": exercise, "set_number": 1, **fields})
+    assert log(previous, hold_id, duration_seconds=45).json()["reps"] is None
+    assert log(future, hold_id, duration_seconds=60).status_code == 200
+    assert log(current, hold_id, reps=5).status_code == 422
+    assert log(current, push_id, reps=10).json()["weight"] == 0
+    assert log(current, hold_id, duration_seconds=30).status_code == 200
+    path = f"/api/v1/workout-sets/{current}/previous/{hold_id}"
+    assert [s["duration_seconds"] for s in client.get(path, headers=auth_headers).json()] == [45]
+    assert client.get(path, headers=other_user_headers).status_code == 404
+    assert client.get(f"/api/v1/exercises/{hold_id}").json()["logging_mode"] == "timed"
+    history = client.get(f"/api/v1/analytics/progress/{hold_id}", headers=auth_headers).json()["history"]
+    assert [point["total_seconds"] for point in history] == [45, 30, 60]
