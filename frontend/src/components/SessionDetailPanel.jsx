@@ -1,3 +1,5 @@
+import { useWeightUnit, useWeightInput, WeightSwitch } from "./WeightUnits";
+import { formatRationale, formatWeight } from "../units";
 import { setSummary } from "./setSummary";
 import RepCamera from "./RepCamera";
 import { movementFor } from "../camera/movements";
@@ -15,6 +17,7 @@ export default function SessionDetailPanel({
   onBack,
   showToast,
 }) {
+  const unit = useWeightUnit();
   const [session, setSession] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -22,7 +25,7 @@ export default function SessionDetailPanel({
   // Add set form state
   const [selectedExerciseId, setSelectedExerciseId] = useState("");
   const [setNumber, setSetNumber] = useState(1);
-  const [weight, setWeight] = useState("");
+  const weight = useWeightInput();
   const [cameraOpen, setCameraOpen] = useState(false);
   const exercise = exercises.find(ex => String(ex.id) === selectedExerciseId);
   const timed = exercise?.logging_mode === "timed";
@@ -51,7 +54,7 @@ export default function SessionDetailPanel({
   useEffect(() => {
     let current = true;
     setPrevious([]);
-    setWeight("");
+    weight.setValue("");
     setReps("");
     setRpe("");
     if (selectedExerciseId) {
@@ -116,7 +119,7 @@ export default function SessionDetailPanel({
       await Api.createSet(sessionId, {
         exercise_id: parseInt(selectedExerciseId, 10),
         set_number: parseInt(setNumber, 10),
-        weight: weight === "" ? null : Number(weight),
+        weight: weight.kg,
         [timed ? "duration_seconds" : "reps"]: Number(reps),
         rpe: rpe !== "" ? parseFloat(rpe) : null,
       });
@@ -174,9 +177,12 @@ export default function SessionDetailPanel({
 
   return (
     <section className="panel">
-      <button type="button" className="btn-secondary" onClick={onBack}>
-        ← Back to Sessions
-      </button>
+      <div className="panel-header">
+        <button type="button" className="btn-secondary" onClick={onBack}>
+          ← Back to Sessions
+        </button>
+        <WeightSwitch />
+      </div>
 
       {loading || !session ? (
         <BarbellLoader label="Loading workout sets…" />
@@ -215,7 +221,7 @@ export default function SessionDetailPanel({
                       <div key={set.id || idx} className="set-row">
                         <span>Set {set.set_number}</span>
                         {set.weight > 0 && <span className={`weight-stamp ${isTop ? "is-pr" : ""}`}>
-                          {set.weight}kg
+                          {formatWeight(set.weight, unit)}
                         </span>}
                         <span>{set.duration_seconds != null ? `${set.duration_seconds} s` : `${set.reps} reps`}</span>
                         {set.rpe != null && <span>RPE {set.rpe}</span>}
@@ -239,12 +245,12 @@ export default function SessionDetailPanel({
             <div className="rec-header">
               <strong>
                 Coach Target:{" "}
-                {liveRec.recommended_weight != null ? `${liveRec.recommended_weight}kg` : "—"}
+                {liveRec.recommended_weight != null ? formatWeight(liveRec.recommended_weight, unit) : "—"}
                 {liveRec.recommended_reps_range ? ` × ${liveRec.recommended_reps_range} reps` : ""}
               </strong>
               <span className="rec-badge">{liveRec.status.replace("_", " ")}</span>
             </div>
-            <div className="rec-rationale">{liveRec.rationale}</div>
+            <div className="rec-rationale">{formatRationale(liveRec.rationale, unit)}</div>
           </div>
         )}
 
@@ -252,7 +258,7 @@ export default function SessionDetailPanel({
           <div className="form-group">
             <ExercisePicker exercises={exercises} value={selectedExerciseId} onChange={(id) => { setCameraOpen(false); setSelectedExerciseId(id); }} label="Exercise" />
           </div>
-          {previous.length > 0 && <p>Last workout · {previous.map(setSummary).join(" · ")}</p>}
+          {previous.length > 0 && <p>Last workout · {previous.map(set => setSummary(set, unit)).join(" · ")}</p>}
           {movement && (cameraOpen ? (
             <RepCamera movement={movement} onCancel={() => setCameraOpen(false)} onFinish={(count) => {
               setReps(String(count));
@@ -273,15 +279,15 @@ export default function SessionDetailPanel({
               />
             </div>
             <div className="form-group">
-              <label htmlFor="set-weight">{optionalWeight ? "Added weight (kg, optional)" : "Weight (kg)"}</label>
+              <label htmlFor="set-weight">{optionalWeight ? `Added weight (${unit}, optional)` : `Weight (${unit})`}</label>
               <input
                 type="number"
                 id="set-weight"
-                step="0.5"
+                step="any" inputMode="decimal"
                 min="0"
                 required={!optionalWeight}
-                value={weight}
-                onChange={(e) => setWeight(e.target.value)}
+                value={weight.value}
+                onChange={(e) => weight.setValue(e.target.value)}
               />
             </div>
             <div className="form-group">

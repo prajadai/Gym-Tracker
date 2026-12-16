@@ -23,13 +23,83 @@ def test_photo_estimate_requires_review(client, auth_headers, monkeypatch):
     monkeypatch.setattr(meal_estimator.settings, "gemini_api_key", "test")
     def provider(request, timeout):
         payload = json.loads(request.data)
+        assert "tea" in payload["contents"][0]["parts"][0]["text"]
         assert payload["contents"][0]["parts"][1]["inlineData"]["mimeType"] == "image/png"
-        output = {"description": "Dal and rice, one bowl", "calories": 440, "contains_food": True}
+        output = {"description": "Dal and rice, one bowl", "calories": 440, "contains_food": True, "protein": 15, "fat": 8, "carbs": 77}
         return io.BytesIO(json.dumps({"candidates": [{"content": {"parts": [{"text": json.dumps(output)}]}}]}).encode())
     monkeypatch.setattr(meal_estimator, "urlopen", provider)
     path = "/api/v1/meals/estimate"
     photo = {"photo": ("plate.png", b"\x89PNG\r\n\x1a\n", "image/png")}
     assert client.post(path, files=photo).status_code == 401
     assert client.post(path, files={"photo": ("other", b"text")}, headers=auth_headers).status_code == 415
-    assert client.post(path, files=photo, headers=auth_headers).json()["calories"] == 440
+    estimate = client.post(path, files=photo, data={"notes": "tea"}, headers=auth_headers).json()
+    assert estimate["calories"] == 440 and estimate["protein"] == 15
     assert client.get("/api/v1/meals/?day=2026-12-14", headers=auth_headers).json()["meals"] == []
+
+
+def test_nutrition_diary(client, auth_headers, other_user_headers):
+    root = "/api/v1/meals/"
+    day = "2026-12-16"
+    entry = dict(day=day, description="Milk", kind="drink", calories=120, protein=7.5, carbs=12, fat=4)
+    def read(headers):
+        return client.get(root, params={"day": day}, headers=headers).json()
+
+    for when in (day, "2026-12-14", "2026-12-13"):
+        assert client.post(root, json={**entry, "day": when}, headers=auth_headers).status_code == 200
+    assert client.post(root, json={**entry, "protein": -1}, headers=auth_headers).status_code == 422
+    template = client.post(root+"templates", json=entry, headers=auth_headers).json()
+    assert client.put(root+"goals", json={"protein": 110}, headers=auth_headers).status_code == 204
+    for weight in (70, 71):
+        assert client.put(root+"measurements/"+day, json={"weight_kg": weight}, headers=auth_headers).status_code == 204
+    data = read(auth_headers)
+    assert len(data["week"]) == 2 and len(data["meals"]) == 1
+    assert data["templates"][0]["protein"] == 7.5 and data["goals"]["protein"] == 110
+    assert len(data["measurements"]) == 1 and data["measurements"][0]["weight_kg"] == 71
+    assert data["meals"][0]["kind"] == "drink"
+    assert not any(read(other_user_headers).values())
+    path = root+"templates/"+str(template["id"])
+    assert client.delete(path, headers=other_user_headers).status_code == 404
+    assert client.delete(path, headers=auth_headers).status_code == 204
+    assert read(auth_headers)["total_calories"] == 120
+
+
+def test_text_only_nutrition_estimate(client, auth_headers, monkeypatch):
+    import io
+    import json
+    from app.services import meal_estimator
+
+    monkeypatch.setattr(meal_estimator.settings, "gemini_api_key", "test")
+    def provider(request, timeout):
+        parts = json.loads(request.data)["contents"][0]["parts"]
+        assert len(parts) == 1 and "2 eggs" in parts[0]["text"]
+        result = dict(contains_food=True, description="2 eggs", calories=140, protein=12, carbs=1, fat=10)
+        return io.BytesIO(json.dumps({"candidates": [{"content": {"parts": [{"text": json.dumps(result)}]}}]}).encode())
+
+    monkeypatch.setattr(meal_estimator, "urlopen", provider)
+    path = "/api/v1/meals/estimate"
+    assert client.post(path, data={"notes": " "}, headers=auth_headers).status_code == 422
+    response = client.post(path, data={"notes": "2 eggs"}, headers=auth_headers)
+    assert response.status_code == 200
+    assert response.json()["protein"] == 12
+
+
+def test_calorie_components_are_ranked_and_transient(client, auth_headers, monkeypatch):
+    import io
+    import json
+    from app.services import meal_estimator
+
+    result = dict(contains_food=True, description="Oatmeal", calories=495, protein=16, carbs=65, fat=19,
+                  components=[{"name": name, "calories": kcal} for name, kcal in
+                              [("Honey", 65), ("Oats", 180), ("Milk", 60), ("Peanut butter", 190)]])
+    monkeypatch.setattr(meal_estimator.settings, "gemini_api_key", "test")
+    payload = {"candidates": [{"content": {"parts": [{"text": json.dumps(result)}]}}]}
+    monkeypatch.setattr(meal_estimator, "urlopen", lambda *args, **kwargs: io.BytesIO(json.dumps(payload).encode()))
+    root = "/api/v1/meals/"
+    estimate = client.post(root+"estimate", data={"notes": "Oatmeal"}, headers=auth_headers).json()
+    assert [item["name"] for item in estimate["components"]] == ["Peanut butter", "Oats", "Honey"]
+    for path in ("", "templates"):
+        saved = client.post(root+path, json={**estimate, "day": "2026-12-16"}, headers=auth_headers).json()
+        assert saved["calories"] == 495 and "components" not in saved
+    diary = client.get(root+"?day=2026-12-16", headers=auth_headers).json()
+    assert diary["total_calories"] == 495
+    assert "components" not in diary["templates"][0] and "components" not in diary["meals"][0]

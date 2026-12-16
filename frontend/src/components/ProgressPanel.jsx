@@ -1,3 +1,5 @@
+import { useWeightUnit } from "./WeightUnits";
+import { displayWeight, formatRationale, formatWeight } from "../units";
 import ExercisePicker from "./ExercisePicker";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Chart from "chart.js/auto";
@@ -6,6 +8,7 @@ import BarbellLoader from "./BarbellLoader";
 import { formatDate } from "./SessionsPanel";
 
 export default function ProgressPanel({ exercises, theme = "dark", showToast }) {
+  const unit = useWeightUnit();
   const [selectedId, setSelectedId] = useState("");
   const [range, setRange] = useState("1m");
   const [progressData, setProgressData] = useState(null);
@@ -88,8 +91,8 @@ export default function ProgressPanel({ exercises, theme = "dark", showToast }) 
         ),
         datasets: [
           {
-            label: timed ? "Total duration (s)" : "Max weight (kg)",
-            data: filteredHistory.map((p) => timed ? p.total_seconds : p.max_weight),
+            label: timed ? "Total duration (s)" : `Max weight (${unit})`,
+            data: filteredHistory.map((p) => timed ? p.total_seconds : displayWeight(p.max_weight, unit)),
             borderColor: accent,
             backgroundColor: accentGlow,
             pointBackgroundColor: accent,
@@ -116,7 +119,7 @@ export default function ProgressPanel({ exercises, theme = "dark", showToast }) 
             padding: 10,
             displayColors: false,
             callbacks: {
-              label: (ctx) => `${ctx.parsed.y}${timed ? "s" : "kg"}`,
+              label: (ctx) => `${ctx.parsed.y}${timed ? "s" : unit}`,
             },
           },
         },
@@ -134,7 +137,7 @@ export default function ProgressPanel({ exercises, theme = "dark", showToast }) 
             ticks: {
               color: textMuted,
               font: { family: "JetBrains Mono", size: 11 },
-              callback: (val) => `${val}${timed ? "s" : "kg"}`,
+              callback: (val) => `${val}${timed ? "s" : unit}`,
             },
           },
         },
@@ -147,7 +150,7 @@ export default function ProgressPanel({ exercises, theme = "dark", showToast }) 
         chartRef.current = null;
       }
     };
-  }, [filteredHistory, theme, timed]);
+  }, [filteredHistory, theme, timed, unit]);
 
   if (!exercises.length) {
     return (
@@ -192,7 +195,7 @@ export default function ProgressPanel({ exercises, theme = "dark", showToast }) 
                 <strong>
                   NextRep Target:{" "}
                   {recommendation.recommended_weight != null
-                    ? `${recommendation.recommended_weight}kg`
+                    ? formatWeight(recommendation.recommended_weight, unit)
                     : "—"}
                   {recommendation.recommended_reps_range
                     ? ` × ${recommendation.recommended_reps_range} reps`
@@ -202,10 +205,10 @@ export default function ProgressPanel({ exercises, theme = "dark", showToast }) 
                   {recommendation.status.replace("_", " ")}
                 </span>
               </div>
-              <div className="rec-rationale">{recommendation.rationale}</div>
+              <div className="rec-rationale">{formatRationale(recommendation.rationale, unit)}</div>
               {recommendation.estimated_1rm != null && (
                 <div className="rec-meta">
-                  Est. 1RM: {recommendation.estimated_1rm}kg
+                  Est. 1RM: {formatWeight(recommendation.estimated_1rm, unit)}
                 </div>
               )}
             </div>
@@ -213,7 +216,7 @@ export default function ProgressPanel({ exercises, theme = "dark", showToast }) 
 
           {!timed && <div className="progress-summary">
             <div className="pb-block">
-              <div className="pb-value">{progressData.personal_best_weight}kg</div>
+              <div className="pb-value">{formatWeight(progressData.personal_best_weight, unit)}</div>
               <div className="pb-label">Personal best</div>
             </div>
           </div>}
@@ -229,9 +232,9 @@ export default function ProgressPanel({ exercises, theme = "dark", showToast }) 
               {[...filteredHistory].reverse().map((point) => (
                 <div key={point.session_id} className="progress-row">
                   <span className="row-date">{formatDate(point.date)}</span>
-                  {!timed && <span className="row-max">{point.max_weight}kg</span>}
+                  {!timed && <span className="row-max">{formatWeight(point.max_weight, unit)}</span>}
                   <span>{point.total_sets} sets</span>
-                  <span>{timed ? `${point.total_seconds} s total` : `${point.total_volume}kg vol`}</span>
+                  <span>{timed ? `${point.total_seconds} s total` : `${formatWeight(point.total_volume, unit)} vol`}</span>
                 </div>
               ))}
             </div>

@@ -1,0 +1,78 @@
+.nutrition fieldset {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.nutrition .card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.nutrition h2, .nutrition h3 { margin: 0; }
+.nutrition h2 { margin-right: auto; }
+.nutrition small, .nutrition label { color: var(--text-muted); font-size: .86rem; }
+.nutrition input[type=date] { width: auto; max-width: 100%; }
+.nutrition label { flex: 1; min-width: 0; }
+.nutrition input { min-width: 0; margin-top: 4px; }
+.nutrition summary, .nutrition .food-link {
+  color: var(--accent);
+  background: transparent;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 6px 0;
+}
+.nutrition [aria-pressed=true] { border-color: var(--accent); color: var(--accent); }
+.nutrition progress { display: block; width: 100%; height: 8px; accent-color: var(--accent); }
+.food-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.food-row button { max-width: 100%; overflow-wrap: anywhere; }
+.food-info { flex: 1 1 220px; }
+.food-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.food-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.quick-food { flex-wrap: nowrap; overflow-x: auto; padding: 4px 0; }
+.quick-food > * { white-space: nowrap; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; }
+.nutrition table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.nutrition th, .nutrition td { text-align: right; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.nutrition th:first-child { text-align: left; }
+.nutrition tbody tr:last-child { font-weight: bold; }
+@media (max-width: 600px) {
+  .food-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .nutrition .card { padding: 12px; }
+  .nutrition table { font-size: .78rem; }
+  .nutrition .btn-secondary { padding: 10px 8px; font-size: .82rem; }
+  .nutrition h2 { font-size: 1.12rem; }
+  .nutrition .food-row { gap: 6px; }
+}
+
+.body-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+.body-fields > button { grid-column: 1 / -1; justify-self: start; }
+.unit-heading, .height-pair, .source-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.unit-heading label { flex: none; }
+.unit-heading .weight-switch button { min-width: 34px; padding: 7px; font-size: .8rem; }
+.unit-heading .weight-switch button:last-child { white-space: nowrap; }
+.meal-breakdown {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  padding: 12px;
+}
+.meal-breakdown small { display: block; margin-bottom: 8px; }
+.source-row { justify-content: space-between; padding: 6px 0; }
+.source-row strong { color: var(--accent); white-space: nowrap; font-variant-numeric: tabular-nums; }
+@media (max-width: 620px) {
+  .body-fields { grid-template-columns: minmax(0, 1fr); }
+  .body-fields > button { justify-self: stretch; }
+  .unit-heading .weight-switch button { min-height: 36px; }
+}

@@ -3,6 +3,8 @@ import { Api } from "../api/client";
 import CalendarWidget, { toDateKey } from "./CalendarWidget";
 import BarbellLoader from "./BarbellLoader";
 
+const PAGE_SIZE = 5;
+
 export function formatDate(dateStr) {
   const d = new Date(`${dateStr}T00:00:00`);
   return d.toLocaleDateString(undefined, {
@@ -24,7 +26,16 @@ export default function SessionsPanel({
   const [sessionDate, setSessionDate] = useState(() => toDateKey(new Date()));
   const [sessionName, setSessionName] = useState("");
   const [sessionNotes, setSessionNotes] = useState("");
-  const [highlightedDate, setHighlightedDate] = useState(null);
+  const [selectedDay, setSelectedDay] = useState(null);
+  const [page, setPage] = useState(1);
+  const [today, setToday] = useState(() => toDateKey(new Date()));
+
+  useEffect(() => {
+    const midnight = new Date();
+    midnight.setHours(24, 0, 0, 0);
+    const timer = setTimeout(() => setToday(toDateKey(new Date())), midnight - Date.now());
+    return () => clearTimeout(timer);
+  }, [today]);
 
   const [reminders, setReminders] = useState([]);
   const [deletingWorkout, setDeletingWorkout] = useState(false);
@@ -32,7 +43,8 @@ export default function SessionsPanel({
     let active = true;
     async function refresh() {
       try {
-        const data = await Api.request(`/sessions/reminders?today=${toDateKey(new Date())}`);
+        setToday(toDateKey(new Date()));
+        const data = await Api.request(`/sessions/reminders?today=${today}`);
         if (active) setReminders(data);
       } catch (err) {
         if (active) showToast(err.message, true);
@@ -44,7 +56,7 @@ export default function SessionsPanel({
       active = false;
       window.removeEventListener("focus", refresh);
     };
-  }, [sessions, showToast]);
+  }, [sessions, showToast, today]);
 
   async function deleteWorkout(workout, label) {
     if (deletingWorkout || !window.confirm(`Delete ${label} on ${formatDate(workout.date)} and all its sets?`)) return;
@@ -81,12 +93,17 @@ export default function SessionsPanel({
   }
 
   const [viewDate, setViewDate] = useState(() => new Date());
-  const monthKey = toDateKey(viewDate).slice(0, 7);
-  const sortedSessions = useMemo(
-    () => sessions.filter((session) => session.date.slice(0, 7) === monthKey)
-      .sort((a, b) => b.date.localeCompare(a.date)),
-    [sessions, monthKey]
-  );
+  const recent = useMemo(() => {
+    const start = new Date(today + "T12:00:00");
+    start.setDate(start.getDate() - 13);
+    const firstDay = toDateKey(start);
+    return sessions.filter(session => session.date >= firstDay && session.date <= today)
+      .sort((a, b) => b.date.localeCompare(a.date));
+  }, [sessions, today]);
+  const pages = Math.max(1, Math.ceil(recent.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pages);
+  const visible = recent.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const selectedWorkouts = sessions.filter(session => session.date === selectedDay);
 
   const handleOpenModal = () => {
     setSessionDate(toDateKey(new Date()));
@@ -108,12 +125,61 @@ export default function SessionsPanel({
     }
   };
 
-  const handleHighlightDate = (dateKey) => {
-    setHighlightedDate(dateKey);
-    const el = document.querySelector(`.session-card[data-date="${dateKey}"]`);
-    if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
-    setTimeout(() => setHighlightedDate(null), 900);
-  };
+  function renderWorkouts(workouts) {
+    return workouts.map((workout, index) => {
+      const startsDay = workouts[index - 1]?.date !== workout.date;
+      const sameDay = sessions.filter(session => session.date === workout.date);
+      const label = workout.name || `Workout ${sameDay.indexOf(workout) + 1}`;
+      const destinations = sameDay.filter(session => session.id !== workout.id);
+      return (
+        <React.Fragment key={workout.id}>
+          {startsDay && <h3>{formatDate(workout.date)}</h3>}
+          <div className="session-card workout-row">
+            <button type="button" className="workout-open"
+              onClick={() => onOpenSession(workout.id)}>
+              <span className="session-card-date">{label}</span>
+              {workout.notes && <span className="session-card-notes">{workout.notes}</span>}
+            </button>
+            <details className="workout-actions">
+              <summary aria-label={`Actions for ${label} on ${formatDate(workout.date)}`}>⋯</summary>
+              <div className="workout-actions-panel">
+                <button type="button" className="btn-secondary" onClick={async () => {
+                  const name = window.prompt("Workout name (up to 100 characters)", workout.name || "");
+                  if (!name?.trim()) return;
+                  if (name.trim().length > 100) return showToast("Use 100 characters or fewer.", true);
+                  try {
+                    await Api.request(`/sessions/${workout.id}`, { method: "PATCH", body: JSON.stringify({ name: name.trim() }) });
+                    await onSessionsChanged();
+                    showToast("Workout renamed");
+                  } catch (err) { showToast(err.message, true); }
+                }}>Rename workout</button>
+                <form onSubmit={(event) => mergeWorkout(event, workout, label)}>
+                  <select name="destination" defaultValue="" required
+                    disabled={!destinations.length || merging || deletingWorkout}
+                    aria-label={`Merge ${label} into`}>
+                    <option value="" disabled>Merge into…</option>
+                    {destinations.map((destination) => (
+                      <option key={destination.id} value={destination.id}>
+                        {destination.name || `Workout ${sameDay.indexOf(destination) + 1}`}
+                        {destination.notes ? ` · ${destination.notes}` : ""}
+                      </option>
+                    ))}
+                  </select>
+                  <button type="submit" className="btn-secondary"
+                    disabled={!destinations.length || merging || deletingWorkout}>
+                    Merge
+                  </button>
+                </form>
+                <button type="button" className="btn-secondary" disabled={deletingWorkout || merging}
+                  aria-label={`Delete ${label} on ${formatDate(workout.date)}`}
+                  onClick={() => deleteWorkout(workout, label)}>Delete workout</button>
+              </div>
+            </details>
+          </div>
+        </React.Fragment>
+      );
+    });
+  }
 
   return (
     <section className="panel">
@@ -124,94 +190,54 @@ export default function SessionsPanel({
         </button>
       </div>
 
-      <CalendarWidget
-        sessions={sortedSessions}
-        viewDate={viewDate}
-        onMonthChange={setViewDate}
-        onSelectSession={onOpenSession}
-        onHighlightDate={handleHighlightDate}
-      />
+      <div className="sessions-layout">
+        <div className="sessions-calendar">
+          <CalendarWidget
+            sessions={sessions}
+            viewDate={viewDate}
+            onMonthChange={date => { setViewDate(date); setSelectedDay(null); }}
+            onSelectSession={onOpenSession}
+            onSelectDay={setSelectedDay}
+          />
 
-      {reminders.length > 0 && (
-        <aside className="card">
-          <h3>Training reminders</h3>
-          <p>It’s been at least a week since your last logged set for these muscle groups.</p>
-          <ul>{reminders.map(({ muscle_group, days_since }) => (
-            <li key={muscle_group}>{muscle_group} · {days_since} days ago</li>
-          ))}</ul>
-        </aside>
-      )}
+          {selectedWorkouts.length > 0 && (
+            <div className="calendar-selection">
+              <button type="button" className="btn-secondary" onClick={() => setSelectedDay(null)}>Close</button>
+              {renderWorkouts(selectedWorkouts)}
+            </div>
+          )}
 
-      <div id="sessions-list">
-        {loading ? (
-          <BarbellLoader label="Loading sessions…" />
-        ) : !sortedSessions.length ? (
-          <div className="empty-state">
-            No workouts recorded for this month.
+          {reminders.length > 0 && (
+            <aside className="card">
+              <h3>Training reminders</h3>
+              <p>It’s been at least a week since your last logged set for these muscle groups.</p>
+              <ul>{reminders.map(({ muscle_group, days_since }) => (
+                <li key={muscle_group}>{muscle_group} · {days_since} days ago</li>
+              ))}</ul>
+            </aside>
+          )}
+        </div>
+        <div id="sessions-list">
+          <div className="recent-heading">
+            <strong>Last 14 days</strong>
+            {pages > 1 && <nav aria-label="Workout pages">
+              <button type="button" className="btn-icon" aria-label="Previous page"
+                disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>‹</button>
+              <span aria-live="polite">{currentPage} / {pages}</span>
+              <button type="button" className="btn-icon" aria-label="Next page"
+                disabled={currentPage === pages} onClick={() => setPage(currentPage + 1)}>›</button>
+            </nav>}
           </div>
-        ) : (
-          sortedSessions.map((workout, index) => {
-            const startsDay = sortedSessions[index - 1]?.date !== workout.date;
-            const firstIndex = sortedSessions.findIndex((session) => session.date === workout.date);
-            const label = workout.name || `Workout ${index - firstIndex + 1}`;
-            const destinations = sortedSessions.filter(
-              (session) => session.date === workout.date && session.id !== workout.id
-            );
-            return (
-              <React.Fragment key={workout.id}>
-                {startsDay && <h3>{formatDate(workout.date)}</h3>}
-                <div
-                  className="session-card workout-row"
-                  data-date={workout.date}
-                  style={highlightedDate === workout.date
-                    ? { borderColor: "var(--accent)", background: "var(--surface-raised)" }
-                    : undefined}
-                >
-                  <button type="button" className="workout-open"
-                    onClick={() => onOpenSession(workout.id)}>
-                    <span className="session-card-date">{label}</span>
-                    {workout.notes && <span className="session-card-notes">{workout.notes}</span>}
-                  </button>
-                  <details className="workout-actions">
-                    <summary aria-label={`Actions for ${label} on ${formatDate(workout.date)}`}>⋯</summary>
-                    <div className="workout-actions-panel">
-                      <button type="button" className="btn-secondary" onClick={async () => {
-                        const name = window.prompt("Workout name (up to 100 characters)", workout.name || "");
-                        if (!name?.trim()) return;
-                        if (name.trim().length > 100) return showToast("Use 100 characters or fewer.", true);
-                        try {
-                          await Api.request(`/sessions/${workout.id}`, { method: "PATCH", body: JSON.stringify({ name: name.trim() }) });
-                          await onSessionsChanged();
-                          showToast("Workout renamed");
-                        } catch (err) { showToast(err.message, true); }
-                      }}>Rename workout</button>
-                      <form onSubmit={(event) => mergeWorkout(event, workout, label)}>
-                        <select name="destination" defaultValue="" required
-                          disabled={!destinations.length || merging || deletingWorkout}
-                          aria-label={`Merge ${label} into`}>
-                          <option value="" disabled>Merge into…</option>
-                          {destinations.map((destination) => (
-                            <option key={destination.id} value={destination.id}>
-                              {destination.name || `Workout ${sortedSessions.indexOf(destination) - firstIndex + 1}`}
-                              {destination.notes ? ` · ${destination.notes}` : ""}
-                            </option>
-                          ))}
-                        </select>
-                        <button type="submit" className="btn-secondary"
-                          disabled={!destinations.length || merging || deletingWorkout}>
-                          Merge
-                        </button>
-                      </form>
-                      <button type="button" className="btn-secondary" disabled={deletingWorkout || merging}
-                        aria-label={`Delete ${label} on ${formatDate(workout.date)}`}
-                        onClick={() => deleteWorkout(workout, label)}>Delete workout</button>
-                    </div>
-                  </details>
-                </div>
-              </React.Fragment>
-            );
-          })
-        )}
+          {loading ? (
+            <BarbellLoader label="Loading sessions…" />
+          ) : !recent.length ? (
+            <div className="empty-state">
+              No workouts in the last 14 days. Select a date on the calendar to view older workouts.
+            </div>
+          ) : (
+            renderWorkouts(visible)
+          )}
+        </div>
       </div>
 
       {modalOpen && (

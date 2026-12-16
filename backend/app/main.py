@@ -52,12 +52,13 @@ def ping_backend(url: str) -> None:
 
 
 async def keep_render_awake(url: str) -> None:
-    delay = 14 * 60
+    interval = 5 * 60
+    delay = interval
     while True:
         await asyncio.sleep(delay)
         try:
             await asyncio.to_thread(ping_backend, url)
-            delay = 14 * 60
+            delay = interval
         except OSError:
             logging.getLogger(__name__).warning("Render keep-alive request failed")
             delay = 30

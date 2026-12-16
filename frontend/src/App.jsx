@@ -1,4 +1,4 @@
-import MealsPanel from "./components/MealsPanel";
+import { WeightProvider } from "./components/WeightUnits";
 import AdminPanel from "./components/AdminPanel";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Api } from "./api/client";
@@ -8,6 +8,7 @@ import SessionDetailPanel from "./components/SessionDetailPanel";
 import ProgressPanel from "./components/ProgressPanel";
 import Toast from "./components/Toast";
 
+const MealsPanel = React.lazy(() => import("./components/MealsPanel"));
 const THEME_KEY = "nextrep_theme";
 
 export default function App() {
@@ -127,7 +128,7 @@ export default function App() {
           <AuthView onAuthenticated={() => setIsAuthenticated(true)} />
         </>
       ) : (
-        <div id="app-view">
+        <WeightProvider><div id="app-view">
           <header className="top-nav">
             <div className="top-nav-left">
               {themeButton}
@@ -195,7 +196,11 @@ export default function App() {
               />
             )}
 
-            {activeView === "meals-panel" && <MealsPanel showToast={showToast} />}
+            {activeView === "meals-panel" && (
+              <React.Suspense fallback={<p>Loading diary…</p>}>
+                <MealsPanel showToast={showToast} />
+              </React.Suspense>
+            )}
 
             {activeView === "admin-panel" && Api.isAdmin() && <AdminPanel exercises={exercises} onRecordsChanged={() => Promise.all([loadExercises(), loadSessions()])} />}
 
@@ -207,7 +212,7 @@ export default function App() {
               />
             )}
           </main>
-        </div>
+        </div></WeightProvider>
       )}
 
       <Toast toast={toast} />

@@ -94,6 +94,9 @@
 }
 
 .calendar-day {
+  padding: 0;
+  background: transparent;
+  font-weight: 400;
   aspect-ratio: 1 / 1;
   max-height: 40px;
   margin: 0 auto;
@@ -325,3 +328,59 @@
 .camera-preview video { object-fit: contain; display: block; width: 100%; max-height: 45vh; background: #101318; }
 .squat-camera { margin-block: 12px; }
 .squat-camera button { margin: 0 6px 8px 0; }
+
+.weight-switch {
+  display: inline-flex;
+  vertical-align: middle;
+  padding: 3px;
+  gap: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+}
+.weight-switch button {
+  background: transparent;
+  color: var(--text-muted);
+  min-width: 44px;
+  padding: 8px;
+}
+.weight-switch button[aria-pressed=true] {
+  color: var(--accent-text);
+  background: var(--accent);
+  border: none;
+}
+
+.sessions-calendar aside {
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.sessions-calendar aside h3 { margin-top: 0; }
+.sessions-calendar aside p { font-size: .9rem; color: var(--text-muted); }
+.sessions-calendar aside ul { padding-left: 20px; margin-bottom: 0; }
+@media (min-width: 720px) {
+  .sessions-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 24px;
+  }
+  .sessions-calendar { grid-area: 1 / 2; }
+  .sessions-calendar .calendar-card { padding: 12px; }
+  .sessions-layout #sessions-list { grid-area: 1 / 1; overflow-wrap: anywhere; }
+}
+@media (max-width: 719px) {
+  .sessions-calendar { margin-bottom: 16px; }
+}
+
+.calendar-grid button.calendar-day:disabled { opacity: 1; cursor: default; }
+.recent-heading, .recent-heading nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.recent-heading nav { font-size: .85rem; color: var(--text-muted); }
+.calendar-selection { overflow-wrap: anywhere; margin-bottom: 16px; }
+.calendar-selection > button { float: right; }
+.calendar-selection h3 { line-height: 2; }

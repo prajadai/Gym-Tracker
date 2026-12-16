@@ -1,12 +1,15 @@
-from datetime import date
-from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from datetime import date, timedelta
+from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile
 from sqlmodel import Session, select
 
 from app.auth.dependencies import get_current_user
 from app.database import get_session
-from app.models.meal import Meal, MealInput
+from app.models.meal import (
+    FoodInput, GoalInput, Meal, MealInput, MealTemplate, Measurement,
+    MeasurementInput, NutritionGoal,
+)
 from app.models.user import User
-from app.services.meal_estimator import PhotoEstimate, estimate_meal
+from app.services.meal_estimator import MealEstimate, estimate_meal
 
 router = APIRouter()
 
@@ -20,8 +23,59 @@ def own_meal(meal_id: int, user: User = Depends(get_current_user), db: Session =
 
 @router.get("/")
 def diary(day: date, user: User = Depends(get_current_user), db: Session = Depends(get_session)):
-    meals = db.exec(select(Meal).where(Meal.user_id == user.id, Meal.day == day).order_by(Meal.id)).all()
-    return {"meals": meals, "total_calories": sum(meal.calories for meal in meals)}
+    monday = day - timedelta(days=day.weekday())
+    week = db.exec(select(Meal).where(
+        Meal.user_id == user.id, Meal.day >= monday, Meal.day <= monday + timedelta(days=6)
+    ).order_by(Meal.day, Meal.id)).all()
+    meals = [item for item in week if item.day == day]
+    templates = db.exec(select(MealTemplate).where(
+        MealTemplate.user_id == user.id).order_by(MealTemplate.id.desc())).all()
+    recent = db.exec(select(Meal).where(Meal.user_id == user.id)
+                     .order_by(Meal.id.desc()).limit(25)).all()
+    measurements = db.exec(select(Measurement).where(
+        Measurement.user_id == user.id, Measurement.day <= day,
+        Measurement.day >= day - timedelta(days=89)).order_by(Measurement.day)).all()
+    return {
+        "meals": meals, "total_calories": sum(meal.calories for meal in meals),
+        "week": week, "templates": templates, "recent": recent,
+        "goals": db.get(NutritionGoal, user.id), "measurements": measurements,
+    }
+
+
+@router.post("/templates", response_model=MealTemplate)
+def save_template(data: FoodInput, user: User = Depends(get_current_user), db: Session = Depends(get_session)):
+    template = MealTemplate.model_validate(data, update={"user_id": user.id})
+    db.add(template)
+    db.commit()
+    db.refresh(template)
+    return template
+
+
+@router.delete("/templates/{template_id}", status_code=204)
+def remove_template(template_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_session)):
+    template = db.get(MealTemplate, template_id)
+    if template is None or template.user_id != user.id:
+        raise HTTPException(404, "Template not found")
+    db.delete(template)
+    db.commit()
+
+
+@router.put("/goals", status_code=204)
+def set_goals(data: GoalInput, user: User = Depends(get_current_user), db: Session = Depends(get_session)):
+    db.merge(NutritionGoal(user_id=user.id, **data.model_dump()))
+    db.commit()
+
+
+@router.put("/measurements/{day}", status_code=204)
+def measure(day: date, data: MeasurementInput, user: User = Depends(get_current_user),
+            db: Session = Depends(get_session)):
+    if data.weight_kg is None and data.waist_cm is None:
+        existing = db.get(Measurement, (user.id, day))
+        if existing:
+            db.delete(existing)
+    else:
+        db.merge(Measurement(day=day, user_id=user.id, **data.model_dump()))
+    db.commit()
 
 
 @router.post("/", response_model=Meal)
@@ -33,8 +87,13 @@ def create(data: MealInput, user: User = Depends(get_current_user), db: Session 
     return meal
 
 
-@router.post("/estimate", response_model=PhotoEstimate)
-def estimate(photo: UploadFile, user: User = Depends(get_current_user)):
+@router.post("/estimate", response_model=MealEstimate)
+def estimate(photo: UploadFile | None = None, notes: str = Form("", max_length=901),
+             user: User = Depends(get_current_user)):
+    if photo is None:
+        if not notes.strip():
+            raise HTTPException(422, "Describe a meal or choose a photo.")
+        return estimate_meal(notes=notes.strip())
     limit = 8 * 1024 * 1024
     image = photo.file.read(limit + 1)
     if len(image) > limit:
@@ -47,12 +106,12 @@ def estimate(photo: UploadFile, user: User = Depends(get_current_user)):
         mime = "image/webp"
     else:
         raise HTTPException(415, "Choose a JPEG, PNG or WebP meal photo.")
-    return estimate_meal(image, mime)
+    return estimate_meal(image, mime, notes.strip())
 
 
 @router.put("/{meal_id}", response_model=Meal)
 def update(data: MealInput, meal: Meal = Depends(own_meal), db: Session = Depends(get_session)):
-    meal.sqlmodel_update(data.model_dump())
+    meal.sqlmodel_update(data.model_dump(exclude_unset=True))
     db.commit()
     db.refresh(meal)
     return meal

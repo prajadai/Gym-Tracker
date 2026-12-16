@@ -7,7 +7,7 @@ export function toDateKey(dateObj) {
   return `${y}-${m}-${d}`;
 }
 
-export default function CalendarWidget({ sessions, viewDate, onMonthChange, onSelectSession, onHighlightDate }) {
+export default function CalendarWidget({ sessions, viewDate, onMonthChange, onSelectSession, onSelectDay }) {
 
   const year = viewDate.getFullYear();
   const month = viewDate.getMonth();
@@ -35,7 +35,7 @@ export default function CalendarWidget({ sessions, viewDate, onMonthChange, onSe
     if (sessionsOnDay.length === 1) {
       onSelectSession(sessionsOnDay[0].id);
     } else {
-      onHighlightDate(dateKey);
+      onSelectDay(dateKey);
     }
   };
 
@@ -55,7 +55,7 @@ export default function CalendarWidget({ sessions, viewDate, onMonthChange, onSe
     if (isToday) classes.push("is-today");
 
     cells.push(
-      <div
+      <button type="button" disabled={!hasSession} aria-label={dateKey}
         key={dateKey}
         className={classes.join(" ")}
         title={
@@ -66,7 +66,7 @@ export default function CalendarWidget({ sessions, viewDate, onMonthChange, onSe
         onClick={() => handleDayClick(dateKey, sessionsOnDay)}
       >
         {day}
-      </div>
+      </button>
     );
   }
 
@@ -76,6 +76,7 @@ export default function CalendarWidget({ sessions, viewDate, onMonthChange, onSe
         <button
           type="button"
           className="btn-icon"
+          aria-label="Previous month"
           onClick={() => onMonthChange(new Date(year, month - 1, 1))}
         >
           ‹
@@ -84,6 +85,7 @@ export default function CalendarWidget({ sessions, viewDate, onMonthChange, onSe
         <button
           type="button"
           className="btn-icon"
+          aria-label="Next month"
           onClick={() => onMonthChange(new Date(year, month + 1, 1))}
         >
           ›

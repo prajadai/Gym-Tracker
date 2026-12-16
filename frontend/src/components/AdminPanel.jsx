@@ -1,3 +1,5 @@
+import { useWeightUnit } from "./WeightUnits";
+import { formatWeight } from "../units";
 import { setSummary } from "./setSummary";
 import DeleteMenu from "./DeleteMenu";
 import { useEffect, useState } from "react";
@@ -20,6 +22,7 @@ function useAdminData(path, revision) {
 }
 
 export default function AdminPanel({ exercises, onRecordsChanged }) {
+  const unit = useWeightUnit();
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -59,7 +62,7 @@ export default function AdminPanel({ exercises, onRecordsChanged }) {
         {overview.data && [
           ["Users", overview.data.users], ["Workouts", overview.data.sessions],
           ["Sets", overview.data.sets], ["Catalog exercises", overview.data.exercises],
-          ["Total volume", overview.data.volume.toLocaleString()],
+          ["Total volume", formatWeight(overview.data.volume, unit)],
         ].map(([label, value]) => (
           <div className="stat-block" key={label}>
             <div className="stat-value">{value}</div><div className="stat-label">{label}</div>
@@ -120,7 +123,7 @@ export default function AdminPanel({ exercises, onRecordsChanged }) {
                     </div>
                     {group.sets.map((set) => (
                       <div className="set-row" key={set.id}>
-                        Set {set.set_number} · {setSummary(set)}
+                        Set {set.set_number} · {setSummary(set, unit)}
                         {set.rpe != null && ` · RPE ${set.rpe}`}
                         {canManage && <DeleteMenu label={`set ${set.set_number} of ${group.exercise_name}`} disabled={busy}
                           onClick={() => remove(`workout-sets/${set.id}`,
@@ -137,10 +140,10 @@ export default function AdminPanel({ exercises, onRecordsChanged }) {
               onChange={setExerciseId} label="Exercise" />
             {progress.data && (progress.data.history.length ? (
               <>
-                <p>Personal best {progress.data.personal_best_weight} kg</p>
+                <p>Personal best {formatWeight(progress.data.personal_best_weight, unit)}</p>
                 <ul>
                   {progress.data.history.map((point) => (
-                    <li key={point.session_id}>{formatDate(point.date)} · {point.max_weight} kg top set · {point.total_volume} volume · {point.total_sets} sets</li>
+                    <li key={point.session_id}>{formatDate(point.date)} · {formatWeight(point.max_weight, unit)} top set · {formatWeight(point.total_volume, unit)} volume · {point.total_sets} sets</li>
                   ))}
                 </ul>
               </>
