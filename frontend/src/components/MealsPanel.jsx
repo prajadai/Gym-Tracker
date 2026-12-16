@@ -36,6 +36,30 @@ function readNutrition(fields) {
 }
 
 function FoodForm({ entry, run, save, reset }) {
+  const [usage, setUsage] = useState(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let active = true;
+    let timer;
+    async function refresh() {
+      try {
+        const data = await Api.request("/meals/estimate-usage");
+        if (!active) return;
+        setUsage(data);
+        clearTimeout(timer);
+        timer = setTimeout(refresh, Math.max(60000, Date.parse(data.resets_at) - Date.now() + 1000));
+      } catch {
+        if (active) setUsage(null);
+      }
+    }
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [attempt]);
   const [kind, setKind] = useState(entry.kind);
   const [components, setComponents] = useState([]);
   const [photo, setPhoto] = useState(null);
@@ -65,7 +89,8 @@ function FoodForm({ entry, run, save, reset }) {
     if (photo) body.append("photo", photo);
     body.append("notes", notes.join("\n"));
     run(async () => {
-      const result = await Api.request("/meals/estimate", { method: "POST", body });
+      const result = await Api.request("/meals/estimate", { method: "POST", body })
+        .finally(() => setAttempt(value => value + 1));
       setComponents(result.components ?? []);
       for (const key of ["description", ...Object.keys(metrics)]) {
         form.current.elements[key].value = result[key] ?? "";
@@ -105,7 +130,11 @@ function FoodForm({ entry, run, save, reset }) {
           <input name="notes" maxLength={600} placeholder="Also 1 tsp oil and a cup of tea" />
         </label>
         {photo?.size > 8388608 && <small>Choose a photo up to 8 MB.</small>}
-        <button type="button" className="btn-secondary" disabled={photo?.size > 8388608}
+        <small role="status">
+          {usage ? `${usage.remaining} of ${usage.limit} estimates left today. ` : "Five estimates per day. "}
+          Resets at midnight Nepal time. Manual logging is unlimited.
+        </small>
+        <button type="button" className="btn-secondary" disabled={usage?.remaining === 0 || photo?.size > 8388608}
           onClick={estimate}>{photo ? "Estimate with photo and text" : "Estimate from text"} · Gemini</button>
       </div>
     </details>

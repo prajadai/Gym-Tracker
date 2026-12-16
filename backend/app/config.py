@@ -9,6 +9,8 @@ class Settings(BaseSettings):
 
 
 
+    resend_api_key: str | None = None
+    verification_from: str | None = None
     gemini_api_key: str | None = None
 
     APP_NAME: str = "NextRep API"

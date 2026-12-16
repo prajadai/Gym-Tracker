@@ -28,6 +28,7 @@ export default function AdminPanel({ exercises, onRecordsChanged }) {
   const [message, setMessage] = useState("");
   const overview = useAdminData("/admin/overview", revision);
   const users = useAdminData("/admin/users", revision);
+  const [query, setQuery] = useState("");
   const [userId, setUserId] = useState("");
   const [sessionId, setSessionId] = useState("");
   const [exerciseId, setExerciseId] = useState("");
@@ -73,21 +74,28 @@ export default function AdminPanel({ exercises, onRecordsChanged }) {
         result.error && <p key={index} role="alert">{result.error}</p>
       )}
       <div className="card">
-        <label htmlFor="admin-user">User</label>
+        <label htmlFor="admin-search">Search by username</label>
+        <input type="search" id="admin-search" placeholder="Filter users" value={query}
+          onChange={event => {
+            setQuery(event.target.value);
+            setUserId("");
+            setSessionId("");
+            setExerciseId("");
+          }} />
         <div className="record-actions">
-        <select id="admin-user" value={userId} onChange={(event) => {
+        <select aria-label="Username" id="admin-user" value={userId} onChange={(event) => {
           setUserId(event.target.value);
           setSessionId("");
           setExerciseId("");
         }}>
           <option value="">Select a user</option>
-          {users.data?.map((user) => (
-            <option key={user.id} value={user.id}>{user.email}{user.is_admin ? " (admin)" : ""}</option>
+          {users.data?.filter(item => item.username.toLowerCase().includes(query.trim().toLowerCase())).map((user) => (
+            <option key={user.id} value={user.id}>{user.username}{user.is_admin ? " (admin)" : ""}</option>
           ))}
         </select>
         {canManage && user && !user.is_superadmin && (
-          <DeleteMenu label={user.email} disabled={busy} onClick={() =>
-            remove(`users/${userId}`, `Permanently delete ${user.email} and all their workouts, sets and progress history?`,
+          <DeleteMenu label={user.username} disabled={busy} onClick={() =>
+            remove(`users/${userId}`, `Permanently delete ${user.username} and all their workouts, sets and progress history?`,
               () => { setUserId(""); setSessionId(""); setExerciseId(""); })}>Delete user</DeleteMenu>
         )}
         </div>

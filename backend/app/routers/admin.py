@@ -73,7 +73,7 @@ def list_all_users(
     current_admin: User = Depends(get_current_admin),
     db: Session = Depends(get_session),
 ):
-    return db.exec(select(User)).all()
+    return db.exec(select(User).order_by(func.lower(User.username))).all()
 
 @router.delete("/workout-sets/{set_id}")
 def delete_workout_set(

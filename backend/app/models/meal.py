@@ -60,3 +60,9 @@ class MeasurementInput(SQLModel):
 class Measurement(MeasurementInput, table=True):
     user_id: int = Field(foreign_key="user.id", ondelete="CASCADE", primary_key=True)
     day: date = Field(primary_key=True)
+
+
+class MealEstimateUsage(SQLModel, table=True):
+    user_id: int = Field(foreign_key="user.id", ondelete="CASCADE", primary_key=True)
+    day: date
+    used: int

@@ -13,6 +13,7 @@ from sqlmodel import Session, select
 from app.auth.security import hash_password, verify_password
 from app.config import settings
 from app.database import engine
+from app.crud.user import default_username
 from app.models.user import User
 from app.routers import admin, analytics, auth, exercises, meals, sessions, workout_sets
 
@@ -32,7 +33,7 @@ def sync_super_admin() -> None:
             raise RuntimeError("Configured email differs from existing superadmin")
         user = session.exec(select(User).where(User.email == email)).first()
         if user is None:
-            user = User(email=email, hashed_password=hash_password(password))
+            user = User(email=email, username=default_username(session, email), hashed_password=hash_password(password))
         elif not verify_password(password, user.hashed_password):
             if not user.is_superadmin:
                 raise RuntimeError("Existing account password differs. Refusing automatic promotion.")

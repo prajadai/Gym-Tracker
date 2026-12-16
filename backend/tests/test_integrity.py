@@ -13,8 +13,9 @@ def test_permissions(client, auth_headers, admin_headers):
     assert client.post("/api/v1/auth/register-admin", json=account, headers=admin_headers).status_code == 403
 
 
-def test_email(client):
+def test_email(client, verified_signup):
     payload = {"email": " Person@EXAMPLE.COM ", "password": "password123"}
+    payload.update(verified_signup(payload["email"]))
     url = "/api/v1/auth/register"
     assert client.post(url, json=payload).json()["email"] == "person@example.com"
     assert client.post(url, json={**payload, "email": "person@example.com"}).status_code == 400

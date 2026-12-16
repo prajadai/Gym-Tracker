@@ -4,6 +4,8 @@ from sqlmodel import Session, select
 
 from app.auth.dependencies import get_current_user
 from app.database import get_session
+from app.config import settings
+from app.services.meal_quota import estimate_usage, reserve_estimate
 from app.models.meal import (
     FoodInput, GoalInput, Meal, MealInput, MealTemplate, Measurement,
     MeasurementInput, NutritionGoal,
@@ -87,13 +89,7 @@ def create(data: MealInput, user: User = Depends(get_current_user), db: Session 
     return meal
 
 
-@router.post("/estimate", response_model=MealEstimate)
-def estimate(photo: UploadFile | None = None, notes: str = Form("", max_length=901),
-             user: User = Depends(get_current_user)):
-    if photo is None:
-        if not notes.strip():
-            raise HTTPException(422, "Describe a meal or choose a photo.")
-        return estimate_meal(notes=notes.strip())
+def read_photo(photo: UploadFile):
     limit = 8 * 1024 * 1024
     image = photo.file.read(limit + 1)
     if len(image) > limit:
@@ -106,6 +102,23 @@ def estimate(photo: UploadFile | None = None, notes: str = Form("", max_length=9
         mime = "image/webp"
     else:
         raise HTTPException(415, "Choose a JPEG, PNG or WebP meal photo.")
+    return image, mime
+
+
+@router.get("/estimate-usage")
+def usage(user: User = Depends(get_current_user), db: Session = Depends(get_session)):
+    return estimate_usage(db, user.id)
+
+
+@router.post("/estimate", response_model=MealEstimate)
+def estimate(photo: UploadFile | None = None, notes: str = Form("", max_length=901),
+             user: User = Depends(get_current_user), db: Session = Depends(get_session)):
+    if photo is None and not notes.strip():
+        raise HTTPException(422, "Describe a meal or choose a photo.")
+    image, mime = read_photo(photo) if photo else (None, None)
+    if not settings.gemini_api_key:
+        raise HTTPException(503, "Meal estimates need a Gemini API key on the server. You can enter a meal manually.")
+    reserve_estimate(db, user.id)
     return estimate_meal(image, mime, notes.strip())
 
 

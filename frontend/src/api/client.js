@@ -1,6 +1,12 @@
 const apiRoot = (import.meta.env.VITE_API_URL || "http://localhost:8000").replace(/\/+$/, "");
 const API_BASE = apiRoot.endsWith("/api/v1") ? apiRoot : `${apiRoot}/api/v1`;
 const TOKEN_KEY = "nextrep_token";
+const STICKER_KEY = "nextrep_sticker";
+const fitnessStickers = ["💪", "🏋️", "🏃", "🚴", "🥊", "🏊", "🧘", "🤸", "🧗", "🏅", "👟", "🏆"];
+
+function pickSticker() {
+  return fitnessStickers[Math.floor(Math.random() * fitnessStickers.length)];
+}
 
 let expiryTimer = null;
 let onSessionExpiredCallback = null;
@@ -25,13 +31,20 @@ export const Api = {
     return localStorage.getItem(TOKEN_KEY);
   },
 
+  getSticker() {
+    const sticker = localStorage.getItem(STICKER_KEY);
+    return fitnessStickers.includes(sticker) ? sticker : fitnessStickers[0];
+  },
+
   setToken(token) {
+    localStorage.setItem(STICKER_KEY, pickSticker());
     localStorage.setItem(TOKEN_KEY, token);
     this._scheduleExpiryLogout(token);
   },
 
   clearToken() {
     localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(STICKER_KEY);
     if (expiryTimer) {
       clearTimeout(expiryTimer);
       expiryTimer = null;
@@ -122,10 +135,24 @@ export const Api = {
     return data;
   },
 
-  register(email, password) {
+  sendSignupCode(email) {
+    return this.request("/auth/signup-code", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    });
+  },
+
+  verifySignupCode(email, code) {
+    return this.request("/auth/verify-code", {
+      method: "POST",
+      body: JSON.stringify({ email, code }),
+    });
+  },
+
+  register(email, username, password, verificationToken) {
     return this.request("/auth/register", {
       method: "POST",
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ email, username, password, verification_token: verificationToken }),
     });
   },
 

@@ -3,7 +3,7 @@ from app.models.user import User
 
 
 def test_admin_delete_scopes(client, session, admin_headers, auth_headers, sample_exercise):
-    root = User(email="root@example.com", hashed_password="unused", is_admin=True, is_superadmin=True)
+    root = User(username="root", email="root@example.com", hashed_password="unused", is_admin=True, is_superadmin=True)
     session.add(root)
     session.commit()
     root_auth = {"Authorization": "Bearer " + create_access_token({"sub": str(root.id)})}

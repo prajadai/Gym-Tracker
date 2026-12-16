@@ -6,13 +6,14 @@ from limits.strategies import FixedWindowRateLimiter
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session
 
-from app.auth.dependencies import get_current_admin
+from app.auth.dependencies import get_current_admin, get_current_user
 from app.auth.security import verify_password, create_access_token
 from app.config import settings
 from app.crud import user as user_crud
 from app.database import get_session
 from app.models.user import User
-from app.schemas.user import UserCreate, UserRead
+from app.schemas.user import CodeCheck, Registration, SignupEmail, UserCreate, UserRead
+from app.services.signup_codes import consume_verification, issue_code, verify_code
 
 router = APIRouter()
 storage = MemoryStorage()
@@ -27,20 +28,46 @@ def throttle(request: Request):
                             headers={"Retry-After": "60"})
 
 
-def create_account(db: Session, data: UserCreate, *, admin=False):
+def check_available(db: Session, email: str):
     reserved = (settings.superadmin_email or "").strip().lower()
-    if data.email == reserved or user_crud.get_user_by_email(db, data.email):
+    if email == reserved or user_crud.get_user_by_email(db, email):
         raise HTTPException(400, "Email already registered")
+
+
+
+def create_account(db: Session, data: UserCreate, *, username: str, admin=False):
     try:
-        return user_crud.create_user(db, data, admin=admin)
+        return user_crud.create_user(db, data, username=username, admin=admin)
     except IntegrityError:
         db.rollback()
-        raise HTTPException(409, "Email already registered")
+        raise HTTPException(409, "Email or username already registered")
+
+
+@router.post("/signup-code", status_code=204, dependencies=[Depends(throttle)])
+def signup_code(data: SignupEmail, db: Session = Depends(get_session)):
+    check_available(db, data.email)
+    issue_code(db, data.email)
+
+
+@router.post("/verify-code", dependencies=[Depends(throttle)])
+def verify_signup(data: CodeCheck, db: Session = Depends(get_session)):
+    check_available(db, data.email)
+    return {"verification_token": verify_code(db, data.email, data.code)}
+
+
+@router.get("/me")
+def profile(user: User = Depends(get_current_user)):
+    return {"username": user.username}
 
 
 @router.post("/register", response_model=UserRead, dependencies=[Depends(throttle)])
-def register(user_in: UserCreate, db: Session = Depends(get_session)):
-    return create_account(db, user_in)
+def register(user_in: Registration, db: Session = Depends(get_session)):
+    check_available(db, user_in.email)
+    consume_verification(db, user_in.email, user_in.verification_token)
+    if user_crud.username_taken(db, user_in.username):
+        db.rollback()
+        raise HTTPException(409, "Username already taken. Choose another.")
+    return create_account(db, user_in, username=user_in.username)
 
 
 @router.post("/login", dependencies=[Depends(throttle)])
@@ -58,4 +85,5 @@ def register_admin(payload: UserCreate, db: Session = Depends(get_session),
                    actor: User = Depends(get_current_admin)):
     if not actor.is_superadmin:
         raise HTTPException(403, "Superadmin privileges required")
-    return create_account(db, payload, admin=True)
+    check_available(db, payload.email)
+    return create_account(db, payload, username=user_crud.default_username(db, payload.email), admin=True)

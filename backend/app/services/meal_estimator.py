@@ -25,8 +25,6 @@ class MealEstimate(BaseModel):
 
 
 def estimate_meal(image: bytes | None = None, mime: str | None = None, notes: str = "") -> MealEstimate:
-    if not settings.gemini_api_key:
-        raise HTTPException(503, "Meal estimates need a Gemini API key on the server. You can enter a meal manually.")
     prompt = ("Estimate total kcal and grams of protein, carbs and fat for all food, drinks and small items. Describe the foods and approximate "
               "servings in 300 characters or fewer. If no meal can be identified, set contains_food to false, "
               "description to an empty string and all numbers to zero. Include hidden additions in the notes. "

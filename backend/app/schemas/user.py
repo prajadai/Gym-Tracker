@@ -13,7 +13,7 @@ class PasswordInput(SQLModel):
         return password
 
 
-class UserCreate(PasswordInput):
+class SignupEmail(SQLModel):
     email: EmailStr
 
     @field_validator("email")
@@ -22,13 +22,27 @@ class UserCreate(PasswordInput):
         return email.lower()
 
 
+class UserCreate(SignupEmail, PasswordInput):
+    pass
+
+
+class CodeCheck(SignupEmail):
+    code: str = Field(pattern=r"^[0-9]{6}$")
+
+
+class Registration(UserCreate):
+    username: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{2,31}$")
+    verification_token: str = Field(min_length=43, max_length=43)
+
+
 class UserRead(SQLModel):
+    username: str
     id: int
     email: str
 
 class AdminUserRead(SQLModel):
     id: int
-    email: str
+    username: str
     is_admin: bool
     is_superadmin: bool
     created_at: datetime.datetime

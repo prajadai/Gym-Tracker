@@ -41,7 +41,7 @@ class SuperadminTest(TestCase):
                     with self.assertRaises(IntegrityError):
                         db.exec(text(sql))
                     db.rollback()
-                regular = User(email="other@example.com", hashed_password="unused")
+                regular = User(username="other", email="other@example.com", hashed_password="unused")
                 db.add(regular)
                 db.commit()
                 delete_user(regular.id, admin, db)

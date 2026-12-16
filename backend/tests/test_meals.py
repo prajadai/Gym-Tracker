@@ -103,3 +103,42 @@ def test_calorie_components_are_ranked_and_transient(client, auth_headers, monke
     diary = client.get(root+"?day=2026-12-16", headers=auth_headers).json()
     assert diary["total_calories"] == 495
     assert "components" not in diary["templates"][0] and "components" not in diary["meals"][0]
+
+
+def test_daily_estimate_limit(client, auth_headers, other_user_headers, monkeypatch):
+    from datetime import date
+    from fastapi import HTTPException
+    from app.routers import meals
+    from app.services import meal_quota
+
+    root = "/api/v1/meals/"
+    calls = []
+    def provider(image, mime, notes):
+        calls.append(notes)
+        if len(calls) == 1:
+            raise HTTPException(502, "Provider failed")
+        return dict(contains_food=True, description="Milk", calories=120, protein=7, carbs=12, fat=4)
+
+    monkeypatch.setattr(meals.settings, "gemini_api_key", "test")
+    monkeypatch.setattr(meals, "estimate_meal", provider)
+    monkeypatch.setattr(meal_quota, "quota_day", lambda: date(2026, 12, 16))
+    def remaining():
+        return client.get(root+"estimate-usage", headers=auth_headers).json()["remaining"]
+
+    assert client.post(root+"estimate", data={"notes": " "}, headers=auth_headers).status_code == 422
+    assert remaining() == 5
+    photo = {"photo": ("milk.png", b"\x89PNG\r\n\x1a\n", "image/png")}
+    assert client.post(root+"estimate", files=photo, headers=auth_headers).status_code == 502
+    for _ in range(4):
+        assert client.post(root+"estimate", data={"notes": "Milk"}, headers=auth_headers).status_code == 200
+    assert remaining() == 0
+    assert client.post(root+"estimate", files=photo, headers=auth_headers).status_code == 429
+    assert client.post(root+"estimate", data={"notes": "Milk", "day": "2027-01-10"}, headers=auth_headers).status_code == 429
+    assert len(calls) == 5
+    assert client.post(root, json={"description": "Milk", "calories": 120, "day": "2026-12-16"},
+                       headers=auth_headers).status_code == 200
+    assert client.post(root+"estimate", files=photo, headers=other_user_headers).status_code == 200
+    monkeypatch.setattr(meal_quota, "quota_day", lambda: date(2026, 12, 17))
+    assert remaining() == 5
+    assert client.post(root+"estimate", files=photo, headers=auth_headers).status_code == 200
+    assert remaining() == 4

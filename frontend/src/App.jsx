@@ -26,6 +26,7 @@ export default function App() {
     return valid;
   });
 
+  const [username, setUsername] = useState("");
   const [activeView, setActiveView] = useState("sessions-panel");
   const [selectedSessionId, setSelectedSessionId] = useState(null);
   const [sessions, setSessions] = useState([]);
@@ -53,6 +54,7 @@ export default function App() {
     (expiredMessage = null) => {
       Api.clearToken();
       setIsAuthenticated(false);
+      setUsername("");
       setSelectedSessionId(null);
       setSessions([]);
       setExercises([]);
@@ -93,8 +95,13 @@ export default function App() {
     if (isAuthenticated) {
       loadSessions();
       loadExercises();
+      let active = true;
+      Api.request("/auth/me").then(profile => {
+        if (active) setUsername(profile.username);
+      }).catch(err => { if (active) showToast(err.message, true); });
+      return () => { active = false; };
     }
-  }, [isAuthenticated, loadSessions, loadExercises]);
+  }, [isAuthenticated, loadSessions, loadExercises, showToast]);
 
   const handleOpenSession = (sessionId) => {
     setSelectedSessionId(sessionId);
@@ -138,6 +145,9 @@ export default function App() {
                   NextRep
                 </button>
               </div>
+              {username && <div className="user-badge" title={username}>
+                <span aria-hidden="true">{Api.getSticker()}</span><bdi>{username}</bdi>
+              </div>}
             </div>
 
             <nav className="nav-links">

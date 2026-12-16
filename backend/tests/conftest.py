@@ -52,10 +52,36 @@ def client_fixture(session: Session):
 
 
 @pytest.fixture
-def test_user(client: TestClient) -> dict:
+def signup_code(client, monkeypatch):
+    from app.services import signup_codes
+    inbox = {}
+    monkeypatch.setattr(signup_codes.settings, "resend_api_key", "test")
+    monkeypatch.setattr(signup_codes.settings, "verification_from", "test@example.com")
+    monkeypatch.setattr(signup_codes, "send_email", lambda email, code: inbox.update({email: code}))
+
+    def request_code(email):
+        response = client.post("/api/v1/auth/signup-code", json={"email": email})
+        assert response.status_code == 204, response.text
+        return inbox[email.strip().lower()]
+    return request_code
+
+
+@pytest.fixture
+def verified_signup(client, signup_code):
+    def verify(email):
+        code = signup_code(email)
+        response = client.post("/api/v1/auth/verify-code", json={"email": email, "code": code})
+        assert response.status_code == 200, response.text
+        return {"verification_token": response.json()["verification_token"],
+                "username": email.strip().partition("@")[0]}
+    return verify
+
+
+@pytest.fixture
+def test_user(client: TestClient, verified_signup) -> dict:
     """Registers a user and returns their raw (pre-hash) credentials."""
     payload = {"email": "test@example.com", "password": "testpass123"}
-    response = client.post("/api/v1/auth/register", json=payload)
+    response = client.post("/api/v1/auth/register", json={**payload, **verified_signup(payload["email"])})
     assert response.status_code == 200, response.text
     return payload
 
@@ -72,10 +98,10 @@ def auth_headers(client: TestClient, test_user: dict) -> dict:
 
 
 @pytest.fixture
-def other_user_headers(client: TestClient) -> dict:
+def other_user_headers(client: TestClient, verified_signup) -> dict:
     """A second, independent user - for ownership/isolation tests."""
     payload = {"email": "other@example.com", "password": "otherpass123"}
-    response = client.post("/api/v1/auth/register", json=payload)
+    response = client.post("/api/v1/auth/register", json={**payload, **verified_signup(payload["email"])})
     assert response.status_code == 200, response.text
 
     login = client.post(
@@ -89,7 +115,7 @@ def other_user_headers(client: TestClient) -> dict:
 
 @pytest.fixture
 def admin_headers(session):
-    admin = User(email="admin@example.com", hashed_password="unused", is_admin=True)
+    admin = User(username="admin", email="admin@example.com", hashed_password="unused", is_admin=True)
     session.add(admin)
     session.commit()
     return {"Authorization": "Bearer " + create_access_token({"sub": str(admin.id)})}

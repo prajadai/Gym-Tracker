@@ -384,3 +384,23 @@
 .calendar-selection { overflow-wrap: anywhere; margin-bottom: 16px; }
 .calendar-selection > button { float: right; }
 .calendar-selection h3 { line-height: 2; }
+
+.top-nav, .top-nav-left { flex-wrap: wrap; }
+.user-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  background: var(--accent-glow);
+  color: var(--accent);
+  border-radius: 20px;
+  font-size: .86rem;
+  font-weight: 600;
+  max-width: min(38vw, 230px);
+}
+.user-badge bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#admin-search { margin: 6px 0 10px; }
+@media (max-width: 640px) {
+  .top-nav-left { gap: 6px; }
+  .user-badge { flex: 0 1 auto; max-width: 32vw; }
+}
