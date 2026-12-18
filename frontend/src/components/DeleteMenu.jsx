@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-export default function DeleteMenu({ label, children, disabled, onClick }) {
+export default function DeleteMenu({ label, children, disabled, onClick, onEdit }) {
   const [open, setOpen] = useState(false);
   const menu = useRef(null);
   const trigger = useRef(null);
@@ -26,6 +26,8 @@ export default function DeleteMenu({ label, children, disabled, onClick }) {
         aria-label={`Actions for ${label}`} disabled={disabled}
         onClick={() => setOpen(!open)}>⋯</button>
       {open && <span className="delete-menu-panel">
+        {onEdit && <button type="button" className="btn-secondary" disabled={disabled}
+          onClick={() => { setOpen(false); trigger.current.focus(); onEdit(); }}>Edit</button>}
         <button type="button" className="btn-secondary" disabled={disabled}
           onClick={() => { setOpen(false); trigger.current.focus(); onClick(); }}>{children}</button>
       </span>}

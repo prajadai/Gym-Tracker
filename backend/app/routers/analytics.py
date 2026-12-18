@@ -32,4 +32,9 @@ def get_exercise_recommendation(
         raise HTTPException(status_code=404, detail="Exercise not found")
 
     exercise_name, session_metrics = metrics_result
-    return build_exercise_recommendation(exercise_id, exercise_name, session_metrics)
+    recommendation = build_exercise_recommendation(exercise_id, exercise_name, session_metrics)
+    if session_metrics:
+        latest = session_metrics[-1]
+        recommendation.latest_weight = latest["max_weight"]
+        recommendation.latest_reps = latest["top_reps"]
+    return recommendation

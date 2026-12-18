@@ -4,7 +4,7 @@ import wasmBinaryPath from "@mediapipe/tasks-vision/vision_wasm_internal.wasm?ur
 
 export function loadPoseModel() {
   return PoseLandmarker.createFromOptions({ wasmLoaderPath, wasmBinaryPath }, {
-    baseOptions: { modelAssetPath: "/models/pose_landmarker_lite.task" },
+    baseOptions: { modelAssetPath: import.meta.env.BASE_URL + "models/pose_landmarker_lite.task" },
     runningMode: "VIDEO",
     numPoses: 1,
   });

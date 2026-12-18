@@ -24,6 +24,8 @@ class ExerciseRecommendationResponse(BaseModel):
     exercise_name: str
     status: Literal["progress", "hold", "deload", "insufficient_data"]
     source: Literal["heuristic_coach", "ml_model"]
+    latest_weight: float | None = None
+    latest_reps: int | None = None
     recommended_weight: Optional[float] = None
     recommended_reps_range: Optional[str] = None
     estimated_1rm: Optional[float] = None

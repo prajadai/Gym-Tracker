@@ -66,6 +66,12 @@ def test_progress_computes_history_and_personal_best(client, auth_headers, sampl
     assert second["total_volume"] == 105.0 * 3
     assert second["total_sets"] == 1
 
+    target = client.get(
+        f"/api/v1/analytics/recommendation/{sample_exercise['id']}", headers=auth_headers
+    ).json()
+    assert target["latest_weight"] == 105.0
+    assert target["latest_reps"] == 3
+
 
 def test_progress_scoped_to_current_user(client, auth_headers, other_user_headers, sample_exercise):
     """Another user's sets for the same shared-catalog exercise must not

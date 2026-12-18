@@ -1,3 +1,5 @@
+import ProgressRing from "./ProgressRing";
+import DeleteMenu from "./DeleteMenu";
 import { useEffect, useRef, useState } from "react";
 import { Api } from "../api/client";
 import { toDateKey } from "./CalendarWidget";
@@ -5,7 +7,7 @@ import BodyLog from "./BodyLog";
 import "../styles/meals.css";
 
 const metrics = { calories: "Calories", protein: "Protein", carbs: "Carbs", fat: "Fat" };
-const kinds = { meal: "Meal", drink: "Drink", snack: "Snack / small item" };
+const kinds = { meal: "Meal", drink: "Drink", snack: "Snack" };
 const empty = { description: "", kind: "meal" };
 const unit = key => key === "calories" ? "kcal" : "g";
 
@@ -35,6 +37,57 @@ function readNutrition(fields) {
   ]));
 }
 
+function DailyNutrition({ diary, save }) {
+  const [editing, setEditing] = useState(false);
+  const { meals, goals, total_calories: calories } = diary;
+  const target = goals?.calories;
+  const difference = target - calories;
+  const partial = meals.some(item => Object.keys(metrics).some(key => item[key] == null));
+
+  function updateGoals(event) {
+    event.preventDefault();
+    save("goals", "PUT", readNutrition(new FormData(event.currentTarget)), "Goals updated",
+      () => setEditing(false));
+  }
+
+  return <section className="card food-stack">
+    <div className="diary-heading">
+      <h3>Daily nutrition</h3>
+      <button type="button" className="food-link" aria-expanded={editing} onClick={() => setEditing(!editing)}>
+        {editing ? "Cancel" : goals ? "Edit goals" : "Set goals"}
+      </button>
+    </div>
+    {editing && <form className="food-stack goal-editor" onSubmit={updateGoals}>
+      <NutritionFields goals values={goals} />
+      <button className="btn-primary">Save goals</button>
+    </form>}
+    <div className="nutrition-summary">
+      <div className="calorie-meter">
+        <ProgressRing ratio={target ? calories / target : null}>
+          <strong>{calories.toLocaleString()}</strong>
+          <small>{target ? "of " + target.toLocaleString() + " kcal" : "kcal logged"}</small>
+        </ProgressRing>
+        {target && <span>{Math.abs(difference).toLocaleString()} kcal {difference < 0 ? "over goal" : "remaining"}</span>}
+      </div>
+      <div className="macro-list">
+        {["protein", "carbs", "fat"].map(key => {
+          const goal = goals?.[key];
+          const total = totals(meals, key);
+          const ratio = goal > 0 && total !== "—" ? Math.min(1, parseFloat(total) / goal) : 0;
+          return <div key={key} className={"macro " + key}>
+            <div className="diary-heading">
+              <span>{metrics[key]}</span>
+              <span><strong>{total}</strong>{goal != null && " / " + goal} g</span>
+            </div>
+            {goal > 0 && <div className="macro-track"><div style={{ width: ratio * 100 + "%" }} /></div>}
+          </div>;
+        })}
+      </div>
+    </div>
+    {partial && <small>— means unlogged. + marks a partial total.</small>}
+  </section>;
+}
+
 function FoodForm({ entry, run, save, reset }) {
   const [usage, setUsage] = useState(null);
   const [attempt, setAttempt] = useState(0);
@@ -60,6 +113,7 @@ function FoodForm({ entry, run, save, reset }) {
       window.removeEventListener("focus", refresh);
     };
   }, [attempt]);
+  const [aiMode, setAiMode] = useState(false);
   const [kind, setKind] = useState(entry.kind);
   const [components, setComponents] = useState([]);
   const [photo, setPhoto] = useState(null);
@@ -108,28 +162,41 @@ function FoodForm({ entry, run, save, reset }) {
   }
 
   return <form ref={form} className="card food-stack" onSubmit={submit} onChange={() => setComponents([])}>
-    <div className="food-row">
-      {Object.entries(kinds).map(([key, label]) => <button type="button" key={key}
-        className="btn-secondary" aria-pressed={kind === key} onClick={() => setKind(key)}>{label}</button>)}
+    <div className="diary-heading">
+      <h3>{entry.id ? "Edit entry" : "Add food"}</h3>
+      <div className="diary-tabs" role="group" aria-label="Logging method">
+        <button type="button" aria-pressed={!aiMode} onClick={() => setAiMode(false)}>Manual</button>
+        <button type="button" aria-pressed={aiMode} onClick={() => setAiMode(true)}>AI estimate</button>
+      </div>
     </div>
-    <input name="description" aria-label="Food and portion" defaultValue={entry.description}
-      placeholder={kind === "drink" ? "e.g. 250 ml milk" : "Food and portion"} required pattern=".*\S.*" maxLength={300} />
-    <details>
-      <summary>Estimate from text or photo</summary>
-      <div className="food-stack">
-        <div className="food-row">
-          <input hidden ref={picker} type="file" accept="image/jpeg,image/png,image/webp" onChange={choosePhoto} />
-          <input hidden ref={camera} type="file" accept="image/*" capture="environment" onChange={choosePhoto} />
-          <button type="button" className="btn-secondary" onClick={() => picker.current.click()}>Choose photo</button>
-          <button type="button" className="btn-secondary" onClick={() => camera.current.click()}>Take photo</button>
-          {photo && <button type="button" className="food-link" onClick={() => { setPhoto(null); setComponents([]); }}>
-            Remove {photo.name}
-          </button>}
-        </div>
-        <label>Additional foods or portion details
-          <input name="notes" maxLength={600} placeholder="Also 1 tsp oil and a cup of tea" />
-        </label>
-        {photo?.size > 8388608 && <small>Choose a photo up to 8 MB.</small>}
+    <div className="diary-tabs food-kinds" role="group" aria-label="Entry type">
+      {Object.entries(kinds).map(([key, label]) => <button type="button" key={key}
+        aria-pressed={kind === key} onClick={() => setKind(key)}>{label}</button>)}
+    </div>
+    <label>Food and portion
+      <input name="description" aria-label="Food and portion" defaultValue={entry.description}
+        placeholder={kind === "drink" ? "e.g. 250 ml milk" : "e.g. Oats with milk and banana"} required pattern=".*\S.*" maxLength={300} />
+    </label>
+    <div hidden={!aiMode}>
+      <div className="food-stack ai-options">
+        <details>
+          <summary>Add a photo or extra ingredients</summary>
+          <div className="food-stack">
+            <div className="food-row">
+              <input hidden ref={picker} type="file" accept="image/jpeg,image/png,image/webp" onChange={choosePhoto} />
+              <input hidden ref={camera} type="file" accept="image/*" capture="environment" onChange={choosePhoto} />
+              <button type="button" className="btn-secondary" onClick={() => picker.current.click()}>Choose photo</button>
+              <button type="button" className="btn-secondary" onClick={() => camera.current.click()}>Take photo</button>
+              {photo && <button type="button" className="food-link" onClick={() => { setPhoto(null); setComponents([]); }}>
+                Remove {photo.name}
+              </button>}
+            </div>
+            <label>Additional foods or portion details
+              <input name="notes" maxLength={600} placeholder="Also 1 tsp oil and a cup of tea" />
+            </label>
+            {photo?.size > 8388608 && <small>Choose a photo up to 8 MB.</small>}
+          </div>
+        </details>
         <small role="status">
           {usage ? `${usage.remaining} of ${usage.limit} estimates left today. ` : "Five estimates per day. "}
           Resets at midnight Nepal time. Manual logging is unlimited.
@@ -137,7 +204,7 @@ function FoodForm({ entry, run, save, reset }) {
         <button type="button" className="btn-secondary" disabled={usage?.remaining === 0 || photo?.size > 8388608}
           onClick={estimate}>{photo ? "Estimate with photo and text" : "Estimate from text"} · Gemini</button>
       </div>
-    </details>
+    </div>
     <NutritionFields values={entry} />
     {components.length > 0 && <aside className="meal-breakdown" aria-live="polite">
       <strong>Largest calorie sources</strong>
@@ -147,8 +214,8 @@ function FoodForm({ entry, run, save, reset }) {
         <strong>{calories} kcal</strong>
       </div>)}
     </aside>}
-    <div className="food-row">
-      <button className="btn-primary">{entry.id ? "Save changes" : "Log " + (kind === "snack" ? "item" : kind)}</button>
+    <div className="food-row food-actions">
+      <button className="btn-primary">{entry.id ? "Save changes" : "Log " + kind}</button>
       <button className="btn-secondary" value="template">Save as template</button>
       {entry.id && <button type="button" className="btn-secondary" onClick={reset}>Cancel</button>}
     </div>
@@ -248,60 +315,55 @@ export default function MealsPanel({ showToast }) {
       <div className="food-row">
         <h2>Meal diary</h2>
         <input type="date" aria-label="Diary day" value={day} onChange={event => selectDay(event.target.value, tab)} />
-        {["Diary", "Week", "Body"].map(name => <button className="btn-secondary" key={name}
+        <div className="diary-tabs" role="group" aria-label="Diary view">
+        {["Diary", "Week", "Body"].map(name => <button type="button" key={name}
           aria-pressed={tab === name} onClick={() => setTab(name)}>{name}</button>)}
+        </div>
       </div>
       {error && <p role="alert">{error} <button className="food-link" onClick={() => setRevision(r => r + 1)}>Retry</button></p>}
       {!diary && !error && <p>Loading diary…</p>}
       {diary && <>
         <div hidden={tab !== "Diary"}>
-          <div className="card food-stack">
-            <div className="food-grid">{Object.entries(metrics).map(([key, label]) => {
-              const goal = diary.goals?.[key];
-              const total = totals(diary.meals, key);
-              return <div key={key}><small>{label}</small>
-                <div><strong>{total}</strong>{goal != null && " / " + goal} {unit(key)}</div>
-                {goal > 0 && total !== "—" && <progress aria-label={label} value={parseFloat(total)} max={goal} />}
-              </div>;
-            })}</div>
-            {diary.meals.some(item => Object.keys(metrics).some(key => item[key] == null)) &&
-              <small>— means unlogged. + marks a partial total.</small>}
-            <details><summary>Daily goals</summary>
-              <form className="food-stack" onSubmit={event => {
-                event.preventDefault();
-                const form = event.currentTarget;
-                save("goals", "PUT", readNutrition(new FormData(form)), "Goals updated",
-                  () => { form.closest("details").open = false; });
-              }}>
-                <NutritionFields goals values={diary.goals} />
-                <button className="btn-primary">Save goals</button>
-              </form>
-            </details>
-          </div>
-          {!!diary.templates.length && <div className="card food-stack">
-            <h3>Templates</h3>
+          <DailyNutrition diary={diary} save={save} />
+          {(diary.templates.length > 0 || recent.length > 0) && <details className="card quick-add">
+            <summary>Quick add · templates &amp; recent meals</summary>
+            {diary.templates.length > 0 && <h4>Templates</h4>}
             {diary.templates.map(item => <div className="food-row" key={item.id}>
               <button className="btn-secondary" onClick={() => quickAdd(item)}>+ {item.description} · {item.calories} kcal</button>
               <button className="food-link" onClick={() => {
                 if (confirm("Remove template for " + item.description + "?")) save("templates/" + item.id, "DELETE", null, "Template removed");
               }}>Remove</button>
             </div>)}
-          </div>}
-          {!!recent.length && <div className="food-row quick-food"><small>Log again</small>
-            {recent.map(item => <button className="btn-secondary" key={item.id} onClick={() => quickAdd(item)}>
-              + {item.description} · {item.calories} kcal
-            </button>)}
-          </div>}
-          <FoodForm key={formId} {...{entry, run, save, reset}} />
-          {diary.meals.slice().reverse().map(item => <div className="card food-row" key={item.id}>
-            <div className="food-info"><small>{kinds[item.kind]}</small><div><strong>{item.description}</strong> · {item.calories} kcal</div>
-              <small>Protein {item.protein ?? "—"} g · Carbs {item.carbs ?? "—"} g · Fat {item.fat ?? "—"} g</small>
+            {recent.length > 0 && <h4>Recent</h4>}
+            <div className="food-row">
+              {recent.map(item => <button className="btn-secondary" key={item.id} onClick={() => quickAdd(item)}>
+                + {item.description} · {item.calories} kcal
+              </button>)}
             </div>
-            <button className="food-link" onClick={() => { setEntry(item); setFormId(id => id + 1); }}>Edit</button>
-            <button className="food-link" onClick={() => {
-              if (confirm("Delete " + item.description + "?")) save(item.id, "DELETE", null, "Entry deleted", entry.id === item.id ? reset : undefined);
-            }}>Delete</button>
-          </div>)}
+          </details>}
+          <FoodForm key={formId} {...{entry, run, save, reset}} />
+          <section className="card meal-log">
+            <div className="diary-heading">
+              <h3>Logged meals</h3>
+              <small>{diary.total_calories.toLocaleString()} kcal</small>
+            </div>
+            {!diary.meals.length && <p>No entries for this date.</p>}
+            {diary.meals.slice().reverse().map(item => <div className="meal-row" key={item.id}>
+              <div className="food-info">
+                <small>{kinds[item.kind]}</small>
+                <strong>{item.description}</strong>
+              </div>
+              <strong>{item.calories} kcal</strong>
+              <DeleteMenu label={item.description} onEdit={() => { setEntry(item); setFormId(id => id + 1); }}
+                onClick={() => {
+                  if (confirm("Delete " + item.description + "?")) save(item.id, "DELETE", null, "Entry deleted", entry.id === item.id ? reset : undefined);
+                }}>Delete</DeleteMenu>
+              <small className="logged-macros">
+                {["protein", "carbs", "fat"].map(key =>
+                  <span key={key} className={key}>{metrics[key]} {item[key] ?? "—"} g</span>)}
+              </small>
+            </div>)}
+          </section>
         </div>
         {tab === "Week" && <Week day={day} entries={diary.week} selectDay={selectDay} />}
         {tab === "Body" && <BodyLog day={day} measurements={diary.measurements} save={save} />}

@@ -1,5 +1,6 @@
+import TargetCard from "./TargetCard";
 import { useWeightUnit } from "./WeightUnits";
-import { displayWeight, formatRationale, formatWeight } from "../units";
+import { displayWeight, formatWeight } from "../units";
 import ExercisePicker from "./ExercisePicker";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Chart from "chart.js/auto";
@@ -189,30 +190,7 @@ export default function ProgressPanel({ exercises, theme = "dark", showToast }) 
         <div className="empty-state">No sets logged for this exercise yet.</div>
       ) : (
         <>
-          {recommendation && !timed && (
-            <div className={`recommendation-card status-${recommendation.status}`}>
-              <div className="rec-header">
-                <strong>
-                  NextRep Target:{" "}
-                  {recommendation.recommended_weight != null
-                    ? formatWeight(recommendation.recommended_weight, unit)
-                    : "—"}
-                  {recommendation.recommended_reps_range
-                    ? ` × ${recommendation.recommended_reps_range} reps`
-                    : ""}
-                </strong>
-                <span className="rec-badge">
-                  {recommendation.status.replace("_", " ")}
-                </span>
-              </div>
-              <div className="rec-rationale">{formatRationale(recommendation.rationale, unit)}</div>
-              {recommendation.estimated_1rm != null && (
-                <div className="rec-meta">
-                  Est. 1RM: {formatWeight(recommendation.estimated_1rm, unit)}
-                </div>
-              )}
-            </div>
-          )}
+          {recommendation && !timed && <TargetCard recommendation={recommendation} />}
 
           {!timed && <div className="progress-summary">
             <div className="pb-block">

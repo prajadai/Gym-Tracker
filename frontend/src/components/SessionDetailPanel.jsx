@@ -1,5 +1,6 @@
+import TargetCard from "./TargetCard";
 import { useWeightUnit, useWeightInput, WeightSwitch } from "./WeightUnits";
-import { formatRationale, formatWeight } from "../units";
+import { formatWeight } from "../units";
 import { setSummary } from "./setSummary";
 import RepCamera from "./RepCamera";
 import { movementFor } from "../camera/movements";
@@ -240,19 +241,7 @@ export default function SessionDetailPanel({
 
       <div className="card form-card">
         <h3>Log Set</h3>
-        {liveRec && !timed && (
-          <div className={`recommendation-card status-${liveRec.status}`}>
-            <div className="rec-header">
-              <strong>
-                Coach Target:{" "}
-                {liveRec.recommended_weight != null ? formatWeight(liveRec.recommended_weight, unit) : "—"}
-                {liveRec.recommended_reps_range ? ` × ${liveRec.recommended_reps_range} reps` : ""}
-              </strong>
-              <span className="rec-badge">{liveRec.status.replace("_", " ")}</span>
-            </div>
-            <div className="rec-rationale">{formatRationale(liveRec.rationale, unit)}</div>
-          </div>
-        )}
+        {liveRec && !timed && <TargetCard recommendation={liveRec} />}
 
         <form onSubmit={handleAddSet}>
           <div className="form-group">

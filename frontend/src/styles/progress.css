@@ -81,62 +81,68 @@
   font-weight: 700;
 }
 
-/* ---------------- NextRep AI Coach Card ---------------- */
-.recommendation-card {
-  background: var(--surface-raised);
-  border: 1px solid var(--border);
-  border-left: 4px solid var(--accent);
-  border-radius: var(--radius);
-  padding: 14px 16px;
-  margin-bottom: 16px;
+@property --fill {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
 }
-
-.recommendation-card.status-hold {
-  border-left-color: var(--hold);
+.progress-ring {
+  display: grid;
+  width: var(--ring-size, 134px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  padding: 10px;
+  background: conic-gradient(var(--ring-color, var(--accent)) var(--fill), var(--border) 0);
+  transition: --fill .55s ease;
 }
-
-.recommendation-card.status-deload {
-  border-left-color: var(--deload);
-}
-
-.rec-header {
+.progress-ring > div {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 6px;
+  justify-content: center;
+  background: var(--surface);
+  border-radius: 50%;
 }
-
+.progress-ring strong { font-size: 1.7rem; line-height: 1.25; letter-spacing: -.035em; }
+.progress-ring small, .target-max, .target-previous { color: var(--text-muted); font-size: .84rem; }
+.recommendation-card {
+  --ring-color: var(--accent);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 6%);
+  padding: clamp(16px, 3vw, 28px);
+  margin-bottom: 22px;
+  overflow-wrap: anywhere;
+}
+.status-hold { --ring-color: var(--hold); }
+.status-deload { --ring-color: var(--deload); }
+.target-layout { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 20px; }
+.target-copy:only-child { grid-column: 1 / -1; }
+.target-eyebrow { color: var(--text-muted); font-size: .76rem; font-weight: 700; text-transform: uppercase; letter-spacing: .09em; }
+.target-copy h3, .form-card .target-copy h3 { margin: 6px 0; font-size: 1.15rem; }
+.target-value { font-size: clamp(1.35rem, 3vw, 1.85rem); font-weight: 750; letter-spacing: -.03em; }
+.target-value span { font-size: .95rem; letter-spacing: 0; white-space: nowrap; }
+.target-previous { margin: 6px 0 12px; }
 .rec-badge {
-  font-family: "JetBrains Mono", monospace;
-  font-size: 0.72rem;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: var(--accent-glow);
-  color: var(--accent);
-  font-weight: 700;
+  display: inline-block;
+  font-size: .83rem;
+  font-weight: 650;
+  padding: 4px 10px;
+  border-radius: 20px;
+  color: var(--ring-color);
+  background: color-mix(in srgb, var(--ring-color) 12%, transparent);
 }
-
-.status-hold .rec-badge {
-  background: rgba(245, 158, 11, 0.16);
-  color: var(--hold);
+.target-meter { border-left: 1px solid var(--border); display: grid; justify-items: center; gap: 10px; text-align: center; }
+.rec-rationale { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); color: var(--text-muted); font-size: .92rem; }
+@media (max-width: 550px) {
+  .target-layout { grid-template-columns: 1fr auto; gap: 10px; }
+  .target-meter { --ring-size: 104px; border: none; max-width: 110px; }
+  .target-meter .progress-ring { padding: 7px; }
+  .target-meter strong { font-size: 1.35rem; }
+  .target-max, .target-meter small { font-size: .75rem; }
+  .target-value span { display: block; }
 }
-
-.status-deload .rec-badge {
-  background: rgba(244, 63, 94, 0.16);
-  color: var(--deload);
-}
-
-.rec-rationale {
-  color: var(--text);
-  font-size: 0.9rem;
-}
-
-.rec-meta {
-  color: var(--text-muted);
-  font-family: "JetBrains Mono", monospace;
-  font-size: 0.78rem;
-  margin-top: 6px;
+@media (prefers-reduced-motion: reduce) {
+  .progress-ring { transition: none; }
 }

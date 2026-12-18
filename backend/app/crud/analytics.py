@@ -88,7 +88,9 @@ def get_exercise_session_metrics(db: Session, exercise_id: int, user_id: int) ->
         r = workout_set.reps
         e1rm = w * (1.0 + r / 30.0) if r > 0 else w
 
-        entry["max_weight"] = max(entry["max_weight"], w)
+        if w > entry["max_weight"] or (w == entry["max_weight"] and r > entry.get("top_reps", 0)):
+            entry["max_weight"] = w
+            entry["top_reps"] = r
         entry["best_e1rm"] = max(entry["best_e1rm"], e1rm)
         entry["total_volume"] += w * r
         entry["total_reps"] += r

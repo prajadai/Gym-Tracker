@@ -1,12 +1,30 @@
 # NextRep mobile
 
-The Flutter app loads the NextRep website in the device WebView. It uses the same backend, accounts and workout records. The web deployment controls which features appear. Use an HTTPS frontend that includes the changes you want to test and points to an API reachable from the phone.
+The Flutter app uses Android System WebView for the same screens as the website.
+The test APK bundles a snapshot of the local frontend, including the MediaPipe
+model. It uses the deployed NextRep HTTPS origin for WebView assets and connects
+to the live Render API. Sign in with a live account. Changes affect real records.
+Local database users are unavailable. Server changes require separate deployment.
 
-From this directory, with Flutter and the Android or iOS toolchain installed:
+## Build the Android test APK
+
+Install Flutter, the Android SDK, a compatible JDK and Node.js. From mobile/ run
 
 ```sh
+(cd ../frontend && npm ci)
 flutter pub get
-flutter run --dart-define=NEXTREP_WEB_URL=https://your-nextrep-frontend.example
+./build-android.sh
 ```
 
-For local development, use a trusted HTTPS development origin reachable by the device and configure the API's CORS origins for it. Allow camera access when prompted. Verify the rep overlay and selfie/back switch on a physical phone, and try both taking a meal photo and selecting an existing one.
+Install build/app/outputs/flutter-apk/app-debug.apk on a test device.
+Rebuild after frontend edits. Keep Android System WebView updated.
+Test login, workouts, progress, meal logging and role-specific actions with a
+test account. Check both camera directions for rep counting and try taking
+a meal photo and choosing an existing image. Camera permission is optional.
+
+## Run against a hosted website
+
+Plain `flutter run` loads the deployed site. To use a development site, run
+`flutter run --dart-define=NEXTREP_WEB_URL=https://your-nextrep-frontend.example`.
+Use a trusted HTTPS site reachable from the device with its origin allowed by
+the API's CORS configuration.

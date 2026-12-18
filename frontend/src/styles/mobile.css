@@ -23,7 +23,7 @@
   .form-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .form-row > input, .form-row > button { grid-column: 1 / -1; }
   .form-group { min-width: 0; }
-  .set-row, .rec-header { flex-wrap: wrap; gap: 8px; }
+  .set-row { flex-wrap: wrap; gap: 8px; }
   .set-row .delete-menu { margin-inline-start: auto; }
   .session-summary-stats, .progress-summary {
     display: grid;

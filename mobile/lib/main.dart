@@ -36,6 +36,9 @@ class _TrackerState extends State<Tracker> {
         body: Center(child: Text('Configure an HTTPS NextRep website URL.')),
       );
     }
+    final bundled =
+        Platform.isAndroid && const bool.fromEnvironment('NEXTREP_BUNDLED');
+    final entry = bundled ? site.resolve('/bundled/nextrep/index.html') : site;
     return Scaffold(
       body: SafeArea(
         child: error != null
@@ -56,8 +59,14 @@ class _TrackerState extends State<Tracker> {
               )
             : InAppWebView(
                 key: ValueKey(attempt),
-                initialUrlRequest: URLRequest(url: WebUri(site.toString())),
+                initialUrlRequest: URLRequest(url: WebUri(entry.toString())),
                 initialSettings: InAppWebViewSettings(
+                  webViewAssetLoader: bundled
+                      ? WebViewAssetLoader(
+                          domain: site.host,
+                          pathHandlers: [AssetsPathHandler(path: '/bundled/')],
+                        )
+                      : null,
                   allowsInlineMediaPlayback: true,
                   mediaPlaybackRequiresUserGesture: false,
                   useShouldOverrideUrlLoading: true,
