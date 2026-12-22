@@ -16,6 +16,19 @@ from app.models.user import User
 router = APIRouter()
 
 
+def validate_measurement(exercise: Exercise, set_in: WorkoutSetCreate):
+    mode = logging_mode(exercise.name, exercise.equipment)
+    if mode == "timed":
+        if set_in.duration_seconds is None or set_in.reps is not None:
+            raise HTTPException(422, "Enter the duration in seconds for this exercise")
+    elif set_in.reps is None or set_in.duration_seconds is not None:
+        raise HTTPException(422, "Enter reps for this exercise")
+    if set_in.weight is None:
+        if mode == "weighted":
+            raise HTTPException(422, "Enter the weight for this exercise")
+        set_in.weight = 0
+
+
 @router.post("/{session_id}", response_model=WorkoutSetRead)
 def create_workout_set(
     session_id: int,
@@ -29,20 +42,15 @@ def create_workout_set(
     exercise = db.get(Exercise, set_in.exercise_id)
     if not exercise:
         raise HTTPException(404, "Exercise not found")
-    mode = logging_mode(exercise.name, exercise.equipment)
-    if mode == "timed":
-        if set_in.duration_seconds is None or set_in.reps is not None:
-            raise HTTPException(422, "Enter the duration in seconds for this exercise")
-    elif set_in.reps is None or set_in.duration_seconds is not None:
-        raise HTTPException(422, "Enter reps for this exercise")
-    if set_in.weight is None:
-        if mode == "weighted":
-            raise HTTPException(422, "Enter the weight for this exercise")
-        set_in.weight = 0
+    validate_measurement(exercise, set_in)
     try:
         return workout_set_crud.create_workout_set(db, set_in, session_id)
     except IntegrityError:
         db.rollback()
+        if set_in.client_id:
+            existing = db.exec(select(WorkoutSet).where(WorkoutSet.session_id == session_id, WorkoutSet.client_id == set_in.client_id)).first()
+            if existing:
+                return existing
         raise HTTPException(409, "Set number already used or workout data changed")
 
 

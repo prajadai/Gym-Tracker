@@ -1,3 +1,4 @@
+import { cached, cache, enqueue, pending, appendSet, discard } from "../api/outbox";
 import TargetCard from "./TargetCard";
 import { useWeightUnit, useWeightInput, WeightSwitch } from "./WeightUnits";
 import { formatWeight } from "../units";
@@ -19,9 +20,18 @@ export default function SessionDetailPanel({
   showToast,
 }) {
   const unit = useWeightUnit();
-  const [session, setSession] = useState(null);
+  const path = "/workout-sets/" + sessionId;
+  const [base, setSession] = useState(() => cached(path));
+  const [, redraw] = useState(0);
+  useEffect(() => {
+    const update = () => { setSession(cached(path)); redraw(n => n + 1); };
+    window.addEventListener("workout-sync", update);
+    window.addEventListener("storage", update);
+    return () => { window.removeEventListener("workout-sync", update); window.removeEventListener("storage", update); };
+  }, [path]);
+  const session = pending().filter(row => row.path === path).reduce((value,row) =>
+    appendSet(value, {...row.data, status:row.error || "Pending"}, row.name), base);
   const [deleting, setDeleting] = useState(false);
-  const [loading, setLoading] = useState(true);
 
   // Add set form state
   const [selectedExerciseId, setSelectedExerciseId] = useState("");
@@ -74,14 +84,12 @@ export default function SessionDetailPanel({
   const [newExerciseMuscle, setNewExerciseMuscle] = useState("");
 
   const fetchSession = async () => {
-    setLoading(true);
     try {
       const data = await Api.getSession(sessionId);
+      cache(path, data);
       setSession(data);
     } catch (err) {
       showToast(err.message, true);
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -105,26 +113,25 @@ export default function SessionDetailPanel({
     return () => {
       cancelled = true;
     };
-  }, [selectedExerciseId, session]);
+  }, [selectedExerciseId, base?.total_sets]);
 
-  useEffect(() => {
-    const group = session?.exercises.find((item) => item.exercise_id === Number(selectedExerciseId));
-    setSetNumber(1 + Math.max(0, ...(group?.sets || []).map((item) => item.set_number)));
-  }, [session, selectedExerciseId]);
+  const group = session?.exercises.find(item => item.exercise_id === Number(selectedExerciseId));
+  const nextNumber = 1 + Math.max(0, ...(group?.sets || []).map(item => item.set_number));
+  useEffect(() => { setSetNumber(nextNumber); }, [nextNumber, selectedExerciseId]);
 
   const handleAddSet = async (e) => {
     e.preventDefault();
     if (saving) return;
     setSaving(true);
     try {
-      await Api.createSet(sessionId, {
+      enqueue(path, {
         exercise_id: parseInt(selectedExerciseId, 10),
         set_number: parseInt(setNumber, 10),
         weight: weight.kg,
         [timed ? "duration_seconds" : "reps"]: Number(reps),
         rpe: rpe !== "" ? parseFloat(rpe) : null,
-      });
-      showToast("Set logged");
+      }, exercise.name);
+      showToast("Set recorded");
       setSetNumber((prev) => Number(prev) + 1);
       if (rest > 0) {
         setRemaining(rest);
@@ -132,7 +139,7 @@ export default function SessionDetailPanel({
       }
       setReps("");
       setRpe("");
-      await fetchSession();
+
     } catch (err) {
       showToast(err.message, true);
     }
@@ -185,7 +192,7 @@ export default function SessionDetailPanel({
         <WeightSwitch />
       </div>
 
-      {loading || !session ? (
+      {!session ? (
         <BarbellLoader label="Loading workout sets…" />
       ) : (
         <>
@@ -226,7 +233,9 @@ export default function SessionDetailPanel({
                         </span>}
                         <span>{set.duration_seconds != null ? `${set.duration_seconds} s` : `${set.reps} reps`}</span>
                         {set.rpe != null && <span>RPE {set.rpe}</span>}
-                        <DeleteMenu disabled={deleting}
+                        {set.status && <small>{set.status}</small>}
+                        {set.status && set.status !== "Pending" && <button onClick={() => discard(set.client_id)}>Discard</button>}
+                        <DeleteMenu disabled={deleting || !!set.status}
                           label={`set ${set.set_number} of ${group.exercise_name}`}
                           onClick={() => deleteRecord(set, group.exercise_name)}>Delete set</DeleteMenu>
                       </div>

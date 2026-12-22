@@ -1,5 +1,6 @@
 from datetime import date
 
+from sqlalchemy import UniqueConstraint
 from pydantic import field_validator
 from sqlmodel import Field, SQLModel
 
@@ -31,10 +32,12 @@ class FoodInput(Nutrients):
 
 
 class MealInput(FoodInput):
+    client_id: str | None = None
     day: date
 
 
 class Meal(MealInput, table=True):
+    __table_args__ = (UniqueConstraint("user_id", "client_id", name="uq_meal_client"),)
     id: int | None = Field(default=None, primary_key=True)
     user_id: int = Field(foreign_key="user.id", ondelete="CASCADE", index=True)
 

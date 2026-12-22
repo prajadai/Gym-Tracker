@@ -150,3 +150,44 @@ def test_timed_bodyweight_and_previous_workout(client, session, auth_headers, ot
     assert client.get(f"/api/v1/exercises/{hold_id}").json()["logging_mode"] == "timed"
     history = client.get(f"/api/v1/analytics/progress/{hold_id}", headers=auth_headers).json()["history"]
     assert [point["total_seconds"] for point in history] == [45, 30, 60]
+
+
+def test_replay_three_sets_and_meal(client, auth_headers, sample_exercise):
+    session = client.post("/api/v1/sessions/", json={"date": "2026-07-19"}, headers=auth_headers).json()
+    path = f"/api/v1/workout-sets/{session['id']}"
+    for number in range(1, 4):
+        payload = {"exercise_id": sample_exercise["id"], "weight": 20, "reps": 8,
+                   "set_number": number, "client_id": f"offline-{number}"}
+        first = client.post(path, json=payload, headers=auth_headers)
+        replay = client.post(path, json=payload, headers=auth_headers)
+        assert first.status_code == replay.status_code == 200
+        assert first.json()["id"] == replay.json()["id"]
+    assert len(client.get(path, headers=auth_headers).json()) == 3
+    meal = {"description": "Milk", "calories": 120, "kind": "drink", "day": "2026-07-19", "client_id": "milk"}
+    first, second = [client.post("/api/v1/meals/", json=meal, headers=auth_headers) for _ in range(2)]
+    assert first.status_code == second.status_code == 200
+    assert first.json()["id"] == second.json()["id"]
+
+
+def test_logout_revokes_refresh(client, test_user):
+    login = client.post("/api/v1/auth/login", data={"username": test_user["email"], "password": test_user["password"]})
+    secret = {"refresh_token": login.json()["refresh_token"]}
+    assert client.post("/api/v1/auth/refresh", json=secret).status_code == 200
+    assert client.post("/api/v1/auth/logout", json=secret).status_code == 204
+    assert client.post("/api/v1/auth/refresh", json=secret).status_code == 401
+
+
+def test_commit_workout_atomically_and_replay(client, auth_headers, sample_exercise):
+    from uuid import uuid4
+
+    url = "/api/v1/sessions/commit"
+    row = {"exercise_id": sample_exercise["id"], "weight": 20, "reps": 8, "set_number": 1}
+    draft = {"client_id": str(uuid4()), "date": "2026-12-22", "sets": [row, row]}
+    assert client.post(url, json=draft, headers=auth_headers).status_code == 409
+    assert client.get("/api/v1/sessions/", headers=auth_headers).json() == []
+    draft["sets"][1] = {**row, "set_number": 2}
+    saved = client.post(url, json=draft, headers=auth_headers)
+    assert saved.status_code == 200
+    assert client.post(url, json=draft, headers=auth_headers).json() == saved.json()
+    detail = client.get("/api/v1/sessions/" + str(saved.json()["id"]), headers=auth_headers)
+    assert detail.json()["total_sets"] == 2

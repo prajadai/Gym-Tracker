@@ -1,3 +1,4 @@
+import { cache, cached, flush } from "./api/outbox";
 import { WeightProvider } from "./components/WeightUnits";
 import AdminPanel from "./components/AdminPanel";
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -27,8 +28,8 @@ export default function App() {
   });
 
   const [username, setUsername] = useState("");
-  const [activeView, setActiveView] = useState("sessions-panel");
-  const [selectedSessionId, setSelectedSessionId] = useState(null);
+  const [activeView, setActiveView] = useState(() => sessionStorage.getItem("workout:" + Api.owner()) ? "session-detail-panel" : "sessions-panel");
+  const [selectedSessionId, setSelectedSessionId] = useState(() => Number(sessionStorage.getItem("workout:" + Api.owner())) || null);
   const [sessions, setSessions] = useState([]);
   const [exercises, setExercises] = useState([]);
   const [loadingSessions, setLoadingSessions] = useState(false);
@@ -52,6 +53,7 @@ export default function App() {
 
   const handleLogout = useCallback(
     (expiredMessage = null) => {
+      sessionStorage.removeItem("workout:" + Api.owner());
       Api.clearToken();
       setIsAuthenticated(false);
       setUsername("");
@@ -74,6 +76,7 @@ export default function App() {
     setLoadingSessions(true);
     try {
       const data = await Api.listSessions();
+      cache("sessions", data);
       setSessions(data);
     } catch (err) {
       showToast(err.message, true);
@@ -85,6 +88,7 @@ export default function App() {
   const loadExercises = useCallback(async () => {
     try {
       const data = await Api.listExercises();
+      cache("exercises", data);
       setExercises(data);
     } catch (err) {
       showToast(err.message, true);
@@ -93,22 +97,31 @@ export default function App() {
 
   useEffect(() => {
     if (isAuthenticated) {
+      setSessions(cached("sessions") || []);
+      setExercises(cached("exercises") || []);
+      const sync = () => { void flush(); };
+      sync();
+      window.addEventListener("online", sync);
+      document.addEventListener("visibilitychange", sync);
+      const timer = setInterval(sync, 5000);
       loadSessions();
       loadExercises();
       let active = true;
       Api.request("/auth/me").then(profile => {
         if (active) setUsername(profile.username);
       }).catch(err => { if (active) showToast(err.message, true); });
-      return () => { active = false; };
+      return () => { active = false; clearInterval(timer); window.removeEventListener("online", sync); document.removeEventListener("visibilitychange", sync); };
     }
   }, [isAuthenticated, loadSessions, loadExercises, showToast]);
 
   const handleOpenSession = (sessionId) => {
+    sessionStorage.setItem("workout:" + Api.owner(), sessionId);
     setSelectedSessionId(sessionId);
     setActiveView("session-detail-panel");
   };
 
   const handleBackToSessions = () => {
+    sessionStorage.removeItem("workout:" + Api.owner());
     setActiveView("sessions-panel");
     loadSessions();
   };
@@ -187,7 +200,7 @@ export default function App() {
 
           <main className="main-content">
             {activeView === "sessions-panel" && (
-              <SessionsPanel
+              <SessionsPanel exercises={exercises}
                 sessions={sessions}
                 loading={loadingSessions}
                 onSessionsChanged={loadSessions}

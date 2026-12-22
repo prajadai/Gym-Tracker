@@ -8,6 +8,7 @@ function pickSticker() {
   return fitnessStickers[Math.floor(Math.random() * fitnessStickers.length)];
 }
 
+let refreshing;
 let expiryTimer = null;
 let onSessionExpiredCallback = null;
 
@@ -22,6 +23,8 @@ function decodeJwtPayload(token) {
   }
 }
 
+void fetch(apiRoot.replace(/\/api\/v1$/, "") + "/").catch(() => {});
+
 export const Api = {
   set onSessionExpired(fn) {
     onSessionExpiredCallback = fn;
@@ -29,6 +32,28 @@ export const Api = {
 
   getToken() {
     return localStorage.getItem(TOKEN_KEY);
+  },
+
+  owner() {
+    return decodeJwtPayload(this.getToken())?.sub;
+  },
+
+  async renew() {
+    const secret = localStorage.getItem("nextrep_refresh");
+    if (!secret) return false;
+    if (!refreshing) refreshing = (async () => {
+      const response = await fetch(API_BASE + "/auth/refresh", {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({refresh_token: secret})
+      });
+      if (response.status === 401) return false;
+      if (!response.ok) throw new Error("Could not reconnect. Try again.");
+      const data = await response.json();
+      if (secret !== localStorage.getItem("nextrep_refresh")) return false;
+      localStorage.setItem(TOKEN_KEY, data.access_token);
+      return true;
+    })().finally(() => { refreshing = null; });
+    return refreshing;
   },
 
   getSticker() {
@@ -43,6 +68,10 @@ export const Api = {
   },
 
   clearToken() {
+    const secret = localStorage.getItem("nextrep_refresh");
+    localStorage.removeItem("nextrep_refresh");
+    if (secret) fetch(API_BASE + "/auth/logout", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({refresh_token: secret}), keepalive: true}).catch(() => {});
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(STICKER_KEY);
     if (expiryTimer) {
@@ -60,11 +89,13 @@ export const Api = {
     if (!token) return false;
     const payload = decodeJwtPayload(token);
     if (!payload || !payload.exp) return true;
+    if (localStorage.getItem("nextrep_refresh")) return true;
     return payload.exp * 1000 > Date.now();
   },
 
   _scheduleExpiryLogout(token) {
     if (expiryTimer) clearTimeout(expiryTimer);
+    if (localStorage.getItem("nextrep_refresh")) return;
     const payload = decodeJwtPayload(token);
     if (!payload || !payload.exp) return;
 
@@ -81,7 +112,7 @@ export const Api = {
     }, msRemaining);
   },
 
-  async request(path, options = {}) {
+  async request(path, options = {}, retried = false) {
     const headers = { ...(options.headers || {}) };
     if (!(options.body instanceof FormData) && !headers["Content-Type"]) {
       headers["Content-Type"] = "application/json";
@@ -94,7 +125,13 @@ export const Api = {
 
     const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
 
-    if (res.status === 401 && path !== "/auth/login") {
+    if (token && token !== this.getToken() && !path.startsWith("/auth/")) {
+      if (decodeJwtPayload(token)?.sub !== this.owner()) throw new Error("Account changed.");
+      if (res.status === 401 && !retried) return this.request(path, options, true);
+    }
+    if (res.status === 401 && token && token === this.getToken() && !path.startsWith("/auth/login")) {
+      if (!retried && await this.renew()) return this.request(path, options, true);
+      if (token !== this.getToken()) throw new Error("Session changed.");
       this.clearToken();
       if (onSessionExpiredCallback) onSessionExpiredCallback();
       throw new Error("Session expired. Please log in again.");
@@ -112,7 +149,7 @@ export const Api = {
       const detail =
         (data && typeof data === "object" && (data.detail || data.message)) ||
         `Request failed (${res.status})`;
-      throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+      throw Object.assign(new Error(typeof detail === "string" ? detail : JSON.stringify(detail)), {status: res.status});
     }
 
     return data;
@@ -130,6 +167,7 @@ export const Api = {
       body: form,
     });
     if (data?.access_token) {
+      if (data.refresh_token) localStorage.setItem("nextrep_refresh", data.refresh_token);
       this.setToken(data.access_token);
     }
     return data;

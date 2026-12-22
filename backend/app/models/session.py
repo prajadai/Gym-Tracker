@@ -9,6 +9,7 @@ if TYPE_CHECKING:
 
 class WorkoutSession(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
+    client_id: str | None = Field(default=None, unique=True)
     user_id: int = Field(foreign_key="user.id", index=True)
     date: datetime.date = Field(index=True)
     name: Optional[str] = Field(default=None, max_length=100)

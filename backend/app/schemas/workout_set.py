@@ -4,6 +4,7 @@ from sqlmodel import SQLModel
 
 
 class WorkoutSetCreate(SQLModel):
+    client_id: str | None = None
     exercise_id: int = Field(gt=0, le=2147483647)
     set_number: int = Field(gt=0, le=2147483647)
     weight: float | None = Field(default=None, ge=0, allow_inf_nan=False)
@@ -13,6 +14,7 @@ class WorkoutSetCreate(SQLModel):
 
 
 class WorkoutSetRead(SQLModel):
+    client_id: str | None = None
     id: int
     exercise_id: int
     set_number: int

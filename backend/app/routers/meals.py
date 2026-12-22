@@ -1,4 +1,5 @@
 from datetime import date, timedelta
+from sqlalchemy.exc import IntegrityError
 from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile
 from sqlmodel import Session, select
 
@@ -33,7 +34,7 @@ def diary(day: date, user: User = Depends(get_current_user), db: Session = Depen
     templates = db.exec(select(MealTemplate).where(
         MealTemplate.user_id == user.id).order_by(MealTemplate.id.desc())).all()
     recent = db.exec(select(Meal).where(Meal.user_id == user.id)
-                     .order_by(Meal.id.desc()).limit(25)).all()
+                     .order_by(Meal.id.desc()).limit(40)).all()
     measurements = db.exec(select(Measurement).where(
         Measurement.user_id == user.id, Measurement.day <= day,
         Measurement.day >= day - timedelta(days=89)).order_by(Measurement.day)).all()
@@ -84,7 +85,15 @@ def measure(day: date, data: MeasurementInput, user: User = Depends(get_current_
 def create(data: MealInput, user: User = Depends(get_current_user), db: Session = Depends(get_session)):
     meal = Meal.model_validate(data, update={"user_id": user.id})
     db.add(meal)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        if data.client_id:
+            existing = db.exec(select(Meal).where(Meal.user_id == user.id, Meal.client_id == data.client_id)).first()
+            if existing:
+                return existing
+        raise
     db.refresh(meal)
     return meal
 
@@ -124,7 +133,7 @@ def estimate(photo: UploadFile | None = None, notes: str = Form("", max_length=9
 
 @router.put("/{meal_id}", response_model=Meal)
 def update(data: MealInput, meal: Meal = Depends(own_meal), db: Session = Depends(get_session)):
-    meal.sqlmodel_update(data.model_dump(exclude_unset=True))
+    meal.sqlmodel_update(data.model_dump(exclude_unset=True, exclude={"client_id"}))
     db.commit()
     db.refresh(meal)
     return meal

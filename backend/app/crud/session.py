@@ -49,6 +49,7 @@ def get_session_grouped_by_exercise(db: Session, session_id: int, user_id: int) 
                 set_number=workout_set.set_number,
                 weight=workout_set.weight,
                 reps=workout_set.reps,
+                client_id=workout_set.client_id,
                 duration_seconds=workout_set.duration_seconds,
                 rpe=workout_set.rpe,
             )

@@ -249,9 +249,22 @@ function Week({ day, entries, selectDay }) {
   </div>;
 }
 
+import { addMeal, cached, cache, discard, enqueue, pending } from "../api/outbox";
+
 export default function MealsPanel({ showToast }) {
   const [day, setDay] = useState(() => toDateKey(new Date()));
-  const [diary, setDiary] = useState(null);
+  const key = "diary:" + day;
+  const [base, setDiary] = useState(() => cached(key));
+  const [, redraw] = useState(0);
+  const diary = pending().filter(row => row.path === "/meals/" && row.data.day === day)
+    .reduce((result, row) => addMeal(result, {...row.data, id:row.data.client_id, status:row.error || "Pending"}), base);
+  useEffect(() => {
+    const update = () => { setDiary(cached(key)); redraw(n => n+1); };
+    update();
+    window.addEventListener("workout-sync", update);
+    window.addEventListener("storage", update);
+    return () => { window.removeEventListener("workout-sync", update); window.removeEventListener("storage", update); };
+  }, [key]);
   const [revision, setRevision] = useState(0);
   const [entry, setEntry] = useState(empty);
   const [formId, setFormId] = useState(0);
@@ -262,7 +275,7 @@ export default function MealsPanel({ showToast }) {
   useEffect(() => {
     let current = true;
     Api.request("/meals/?day=" + day).then(data => {
-      if (current) { setDiary(data); setError(""); }
+      if (current) { cache(key, data); setDiary(data); setError(""); }
     }).catch(err => { if (current) setError(err.message); });
     return () => { current = false; };
   }, [day, revision]);
@@ -295,6 +308,7 @@ export default function MealsPanel({ showToast }) {
   function save(path, method, data, message, after) {
     run(async () => {
       const body = data && JSON.stringify(path === "" || typeof path === "number" ? { ...data, day } : data);
+      if (path === "" && method === "POST") { enqueue("/meals/", {...data, day}); after?.(); return; }
       await Api.request("/meals/" + path, { method, body });
       after?.();
       setRevision(value => value + 1);
@@ -354,7 +368,9 @@ export default function MealsPanel({ showToast }) {
                 <strong>{item.description}</strong>
               </div>
               <strong>{item.calories} kcal</strong>
-              <DeleteMenu label={item.description} onEdit={() => { setEntry(item); setFormId(id => id + 1); }}
+              {item.status && <small>{item.status}</small>}
+              {item.status && item.status !== "Pending" && <button onClick={() => discard(item.client_id)}>Discard</button>}
+              <DeleteMenu disabled={!!item.status} label={item.description} onEdit={() => { setEntry(item); setFormId(id => id + 1); }}
                 onClick={() => {
                   if (confirm("Delete " + item.description + "?")) save(item.id, "DELETE", null, "Entry deleted", entry.id === item.id ? reset : undefined);
                 }}>Delete</DeleteMenu>

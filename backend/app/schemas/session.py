@@ -26,6 +26,7 @@ class SessionRead(SQLModel):
 
 
 class SetInGroup(SQLModel):
+    client_id: str | None = None
     id: int
     set_number: int
     weight: float

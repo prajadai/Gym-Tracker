@@ -11,7 +11,11 @@ from app.auth.security import verify_password, create_access_token
 from app.config import settings
 from app.crud import user as user_crud
 from app.database import get_session
-from app.models.user import User
+import hashlib
+import secrets
+import time
+from pydantic import BaseModel
+from app.models.user import User, LoginSession
 from app.schemas.user import CodeCheck, Registration, SignupEmail, UserCreate, UserRead
 from app.services.signup_codes import consume_verification, issue_code, verify_code
 
@@ -76,6 +80,35 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
     if (not user or len(form_data.password.encode()) > 72
             or not verify_password(form_data.password, user.hashed_password)):
         raise HTTPException(401, "Incorrect email or password")
+    secret = secrets.token_urlsafe(48)
+    db.add(LoginSession(digest=hashlib.sha256(secret.encode()).hexdigest(), user_id=user.id,
+                        version=user.auth_version, expires=int(time.time()) + 30 * 86400))
+    db.commit()
+    return {**access_for(user), "refresh_token": secret}
+
+
+class RefreshRequest(BaseModel):
+    refresh_token: str
+
+
+@router.post("/refresh")
+def refresh(data: RefreshRequest, db: Session = Depends(get_session)):
+    session = db.get(LoginSession, hashlib.sha256(data.refresh_token.encode()).hexdigest())
+    user = db.get(User, session.user_id) if session else None
+    if not user or session.expires <= time.time() or session.version != user.auth_version:
+        raise HTTPException(401, "Session expired")
+    return access_for(user)
+
+
+@router.post("/logout", status_code=204)
+def logout(data: RefreshRequest, db: Session = Depends(get_session)):
+    session = db.get(LoginSession, hashlib.sha256(data.refresh_token.encode()).hexdigest())
+    if session:
+        db.delete(session)
+        db.commit()
+
+
+def access_for(user):
     token = create_access_token(data={"sub": str(user.id), "is_admin": user.is_admin, "v": user.auth_version})
     return {"access_token": token, "token_type": "bearer"}
 

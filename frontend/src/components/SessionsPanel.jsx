@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Api } from "../api/client";
 import CalendarWidget, { toDateKey } from "./CalendarWidget";
+import WorkoutDraft from "./WorkoutDraft";
 import BarbellLoader from "./BarbellLoader";
 
 const PAGE_SIZE = 5;
@@ -16,7 +17,7 @@ export function formatDate(dateStr) {
 }
 
 export default function SessionsPanel({
-  sessions,
+  exercises, sessions,
   loading,
   onSessionsChanged,
   onOpenSession,
@@ -190,6 +191,7 @@ export default function SessionsPanel({
         </button>
       </div>
 
+      <WorkoutDraft exercises={exercises} onSaved={onSessionsChanged} showToast={showToast} />
       <div className="sessions-layout">
         <div className="sessions-calendar">
           <CalendarWidget

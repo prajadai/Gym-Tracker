@@ -15,6 +15,49 @@ from app.models.user import User
 router = APIRouter()
 
 
+from uuid import UUID
+from pydantic import Field
+from sqlalchemy.exc import IntegrityError
+from app.schemas.workout_set import WorkoutSetCreate
+from app.routers.workout_sets import validate_measurement
+
+
+class WorkoutDraft(SessionCreate):
+    client_id: UUID
+    sets: list[WorkoutSetCreate] = Field(min_length=1, max_length=500)
+
+
+@router.post("/commit", response_model=SessionRead)
+def commit_workout(draft: WorkoutDraft, current_user: User = Depends(get_current_user),
+                   db: Session = Depends(get_session)):
+    client_id = str(draft.client_id)
+    lookup = select(WorkoutSession).where(WorkoutSession.user_id == current_user.id,
+                                          WorkoutSession.client_id == client_id)
+    existing = db.exec(lookup).first()
+    if existing:
+        return existing
+    workout = WorkoutSession(user_id=current_user.id, client_id=client_id, date=draft.date,
+                             name=draft.name, notes=draft.notes)
+    ids = {row.exercise_id for row in draft.sets}
+    exercises = {item.id: item for item in db.exec(select(Exercise).where(Exercise.id.in_(ids)))}
+    for row in draft.sets:
+        if row.exercise_id not in exercises:
+            raise HTTPException(422, "Choose an exercise from the catalog")
+        validate_measurement(exercises[row.exercise_id], row)
+    try:
+        db.add(workout)
+        db.flush()
+        db.add_all([WorkoutSet.model_validate(row, update={"session_id": workout.id}) for row in draft.sets])
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        existing = db.exec(lookup).first()
+        if existing:
+            return existing
+        raise HTTPException(409, "Workout could not be saved. Check the set numbers.")
+    return workout
+
+
 @router.post("/", response_model=SessionRead)
 def create_workout_session(
     session_in: SessionCreate,

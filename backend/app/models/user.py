@@ -34,3 +34,10 @@ class SignupCode(SQLModel, table=True):
     digest: str = Field(max_length=64)
     sent_at: int
     attempts: int = 0
+
+
+class LoginSession(SQLModel, table=True):
+    digest: str = Field(primary_key=True)
+    user_id: int = Field(foreign_key="user.id", ondelete="CASCADE")
+    version: int
+    expires: int

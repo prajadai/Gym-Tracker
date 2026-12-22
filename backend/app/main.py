@@ -1,8 +1,5 @@
-import asyncio
-import logging
-import os
-from contextlib import asynccontextmanager, suppress
-from urllib.request import urlopen
+from time import perf_counter
+from contextlib import asynccontextmanager
 
 from pydantic import EmailStr, TypeAdapter
 
@@ -12,7 +9,7 @@ from sqlmodel import Session, select
 
 from app.auth.security import hash_password, verify_password
 from app.config import settings
-from app.database import engine
+from app.database import engine, query_times
 from app.crud.user import default_username
 from app.models.user import User
 from app.routers import admin, analytics, auth, exercises, meals, sessions, workout_sets
@@ -47,38 +44,10 @@ def sync_super_admin() -> None:
         session.commit()
 
 
-def ping_backend(url: str) -> None:
-    with urlopen(url, timeout=10) as response:
-        response.read(256)
-
-
-async def keep_render_awake(url: str) -> None:
-    interval = 5 * 60
-    delay = interval
-    while True:
-        await asyncio.sleep(delay)
-        try:
-            await asyncio.to_thread(ping_backend, url)
-            delay = interval
-        except OSError:
-            logging.getLogger(__name__).warning("Render keep-alive request failed")
-            delay = 30
-
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     sync_super_admin()
-    public_url = os.getenv("RENDER_EXTERNAL_URL")
-    if not public_url:
-        yield
-        return
-    task = asyncio.create_task(keep_render_awake(public_url.rstrip("/") + "/"))
-    try:
-        yield
-    finally:
-        task.cancel()
-        with suppress(asyncio.CancelledError):
-            await task
+    yield
 
 
 app = FastAPI(
@@ -86,6 +55,21 @@ app = FastAPI(
     version="0.0.1",
     lifespan=lifespan,
 )
+
+
+@app.middleware("http")
+async def measure_request(request, call_next):
+    start = perf_counter()
+    times = []
+    token = query_times.set(times)
+    try:
+        response = await call_next(request)
+    finally:
+        query_times.reset(token)
+    response.headers["Server-Timing"] = (
+        f"app;dur={(perf_counter()-start)*1000:.1f}, db;dur={sum(times)*1000:.1f}"
+    )
+    return response
 
 
 @app.get("/")
@@ -111,6 +95,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Server-Timing"],
 )
 
 app.include_router(auth.router, prefix="/api/v1/auth", tags=["auth"])

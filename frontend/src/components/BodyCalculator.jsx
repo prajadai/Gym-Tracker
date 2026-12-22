@@ -18,6 +18,29 @@ const equations = {
   },
 };
 
+const youthEquations = {
+  Male: {
+    Inactive: [-447.51, 3.68, 13.01, 13.15],
+    "Low active": [19.12, 3.68, 8.62, 20.28],
+    Active: [-388.19, 3.68, 12.66, 20.46],
+    "Very active": [-671.75, 3.68, 15.38, 23.25],
+  },
+  Female: {
+    Inactive: [55.59, -22.25, 8.43, 17.07],
+    "Low active": [-297.54, -22.25, 12.77, 14.73],
+    Active: [-189.55, -22.25, 11.74, 18.34],
+    "Very active": [-709.59, -22.25, 18.22, 14.25],
+  },
+};
+
+function growthAllowance(age, sex) {
+  if (age >= 19) return 0;
+  if (age >= 14) return 20;
+  if (age >= 9) return sex === "Male" ? 25 : 30;
+  if (age < 4 && sex === "Male") return 20;
+  return 15;
+}
+
 export default function BodyCalculator({ latest }) {
   const unit = useWeightUnit();
   const weight = useWeightInput(latest?.weight_kg);
@@ -51,17 +74,18 @@ export default function BodyCalculator({ latest }) {
   const kg = weight.kg;
   const validSize = kg > 0 && kg <= 1000 && height > 0 && height <= 300;
   const bmi = validSize ? (kg / (height / 100) ** 2).toFixed(1) : "—";
-  const coefficients = equations[sex]?.[activity];
+  const youth = age >= 3 && age < 19;
+  const coefficients = (youth ? youthEquations : equations)[sex]?.[activity];
   let energy = null;
-  if (validSize && coefficients && Number.isInteger(Number(age)) && age >= 20 && age <= 120) {
+  if (validSize && coefficients && Number.isInteger(Number(age)) && age >= 3 && age <= 120) {
     const [base, perYear, perCm, perKg] = coefficients;
-    energy = Math.round(base + perYear * age + perCm * height + perKg * kg);
+    energy = Math.round(base + perYear * age + perCm * height + perKg * kg + growthAllowance(age, sex));
   }
 
   return <details>
     <summary>BMI &amp; maintenance calories</summary>
     <div className="food-stack">
-      <small>For adults aged 20+. Estimates exclude pregnancy and breastfeeding.</small>
+      <small>For ages 3 and older. Estimates exclude pregnancy and breastfeeding.</small>
       {latest && weight.kg === latest.weight_kg && <small>Using weight from {latest.day}</small>}
       <div className="body-fields">
         <div>
@@ -92,7 +116,7 @@ export default function BodyCalculator({ latest }) {
             onChange={e => setHeight(e.target.value === "" ? null : Number(e.target.value) * cmPerUnit)} />}
         </div>
         <label>Age (years)
-          <input type="number" inputMode="numeric" min="20" max="120"
+          <input type="number" inputMode="numeric" min="3" max="120"
             value={age} onChange={e => setAge(e.target.value)} />
         </label>
         <label>Sex
@@ -110,9 +134,9 @@ export default function BodyCalculator({ latest }) {
       </label>
       <output className="food-row">
         <strong>BMI {bmi}</strong>
-        <strong>Estimated maintenance {energy > 0 ? energy.toLocaleString() + " kcal/day" : "—"}</strong>
+        <strong>{youth ? "Estimated daily needs including growth" : "Estimated maintenance"} {energy > 0 ? energy.toLocaleString() + " kcal/day" : "—"}</strong>
       </output>
-      <small>Height and weight give your BMI. The maintenance estimate also uses age, sex and activity.
+      <small>Height and weight give your BMI. The energy estimate also uses age, sex and activity.
         {" "}<a className="food-link" href="https://www.canada.ca/en/health-canada/services/food-nutrition/healthy-eating/dietary-reference-intakes/tables/equations-estimate-energy-requirement.html" target="_blank" rel="noreferrer">Calculation method</a>
       </small>
     </div>
