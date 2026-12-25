@@ -9,6 +9,7 @@ from sqlmodel import Session, select
 
 from app.auth.security import hash_password, verify_password
 from app.config import settings
+from app import monitoring
 from app.database import engine, query_times
 from app.crud.user import default_username
 from app.models.user import User
@@ -62,14 +63,26 @@ async def measure_request(request, call_next):
     start = perf_counter()
     times = []
     token = query_times.set(times)
+    first_login = monitoring.last_login is None
+    status = 500
     try:
         response = await call_next(request)
+        status = response.status_code
     finally:
         query_times.reset(token)
+        monitoring.record(request.url.path, request.method, status, perf_counter()-start,
+                          request.headers.get("x-queue-age-seconds"))
+    if request.url.path == "/api/v1/auth/login":
+        response.headers["X-Login-Cohort"] = "first" if first_login else "warm"
     response.headers["Server-Timing"] = (
         f"app;dur={(perf_counter()-start)*1000:.1f}, db;dur={sum(times)*1000:.1f}"
     )
     return response
+
+
+@app.get("/health/summary")
+def health_summary():
+    return monitoring.summary()
 
 
 @app.get("/")
@@ -95,7 +108,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["Server-Timing"],
+    expose_headers=["Server-Timing", "X-Login-Cohort"],
 )
 
 app.include_router(auth.router, prefix="/api/v1/auth", tags=["auth"])

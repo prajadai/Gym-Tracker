@@ -482,3 +482,7 @@ select:focus {
   cursor: pointer;
   padding: 0;
 }
+
+:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+dialog { max-width: min(28rem, 90vw); padding: 1.5rem; }
+dialog::backdrop { background: rgb(0 0 0 / 65%); }

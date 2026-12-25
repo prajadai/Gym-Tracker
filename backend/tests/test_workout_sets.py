@@ -191,3 +191,18 @@ def test_commit_workout_atomically_and_replay(client, auth_headers, sample_exerc
     assert client.post(url, json=draft, headers=auth_headers).json() == saved.json()
     detail = client.get("/api/v1/sessions/" + str(saved.json()["id"]), headers=auth_headers)
     assert detail.json()["total_sets"] == 2
+
+
+def test_exercise_table_commits_once_or_rolls_back(client, auth_headers, sample_exercise):
+    from uuid import uuid4
+    session = client.post("/api/v1/sessions/", json={"date":"2026-12-24"}, headers=auth_headers).json()
+    path = f"/api/v1/workout-sets/{session['id']}"
+    sets = [{"client_id":str(uuid4()), "exercise_id":sample_exercise["id"], "set_number":i,
+             "weight":20, "reps":8} for i in range(1,4)]
+    payload = {"client_id":str(uuid4()), "sets":sets}
+    first = client.post(path + "/batch", json=payload, headers=auth_headers)
+    assert first.status_code == 200
+    assert client.post(path + "/batch", json=payload, headers=auth_headers).json() == first.json()
+    conflict = [dict(row, client_id=str(uuid4()), set_number=i) for i,row in zip([4,5,1],sets)]
+    assert client.post(path + "/batch", json={**payload,"sets":conflict}, headers=auth_headers).status_code == 409
+    assert len(client.get(path, headers=auth_headers).json()) == 3

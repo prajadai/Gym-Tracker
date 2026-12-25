@@ -1,3 +1,5 @@
+from uuid import UUID
+from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import Session, select
 from sqlalchemy import and_, or_
@@ -52,6 +54,46 @@ def create_workout_set(
             if existing:
                 return existing
         raise HTTPException(409, "Set number already used or workout data changed")
+
+
+class BatchSet(WorkoutSetCreate):
+    client_id: str = Field(min_length=36, max_length=36)
+
+
+class ExerciseBatch(BaseModel):
+    client_id: UUID
+    sets: list[BatchSet] = Field(min_length=1, max_length=500)
+
+
+@router.post("/{session_id}/batch", response_model=list[WorkoutSetRead])
+def save_exercise(session_id: int, batch: ExerciseBatch, current_user: User = Depends(get_current_user),
+                  db: Session = Depends(get_session)):
+    if not session_crud.get_session_for_user(db, session_id, current_user.id):
+        raise HTTPException(404, "Session not found")
+    exercise_id = batch.sets[0].exercise_id
+    if any(row.exercise_id != exercise_id for row in batch.sets):
+        raise HTTPException(422, "Choose one exercise per table")
+    exercise = db.get(Exercise, exercise_id)
+    if not exercise:
+        raise HTTPException(404, "Exercise not found")
+    records = []
+    for row in batch.sets:
+        validate_measurement(exercise, row)
+        records.append(WorkoutSet.model_validate(row, update={
+            "session_id": session_id
+        }))
+    keys = [record.client_id for record in records]
+    try:
+        db.add_all(records)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        existing = db.exec(select(WorkoutSet).where(WorkoutSet.session_id == session_id,
+                                                     WorkoutSet.client_id.in_(keys))).all()
+        if len(existing) != len(keys):
+            raise HTTPException(409, "Set numbers changed. Review this exercise before saving again.")
+        return sorted(existing, key=lambda row: row.set_number)
+    return records
 
 
 @router.get("/{session_id}", response_model=list[WorkoutSetRead])

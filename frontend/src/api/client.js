@@ -123,8 +123,13 @@ export const Api = {
       headers["Authorization"] = `Bearer ${token}`;
     }
 
+    const started = performance.now();
     const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
 
+    if (path === "/auth/login") {
+      const cohort = res.headers.get("X-Login-Cohort") || "unknown";
+      performance.measure("nextrep.login." + cohort, {start: started, end: performance.now()});
+    }
     if (token && token !== this.getToken() && !path.startsWith("/auth/")) {
       if (decodeJwtPayload(token)?.sub !== this.owner()) throw new Error("Account changed.");
       if (res.status === 401 && !retried) return this.request(path, options, true);

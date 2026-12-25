@@ -6,16 +6,17 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:offline": "VITE_API_URL=/api/v1 vite build --outDir node_modules/.cache/nextrep-test --emptyOutDir && node tests/offline.mjs"
   },
   "dependencies": {
-    "@mediapipe/tasks-vision": "1.4.0",
     "chart.js": "^4.4.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.4",
+    "playwright-core": "^1.66.1",
     "vite": "^6.0.0"
   },
   "engines": {

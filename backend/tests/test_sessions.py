@@ -206,3 +206,19 @@ def test_workout_name(client, auth_headers, other_user_headers):
     assert client.patch(url, json={"name": "Upper body"}, headers=auth_headers).status_code == 200
     assert client.get(url, headers=auth_headers).json()["name"] == "Upper body"
     assert client.get(base, headers=auth_headers).json()[0]["name"] == "Upper body"
+
+
+def test_workout_date_boundary(client, auth_headers, sample_exercise):
+    from datetime import datetime, timedelta
+    from uuid import uuid4
+    from zoneinfo import ZoneInfo
+
+    today = datetime.now(ZoneInfo("Asia/Kathmandu")).date()
+    for endpoint, fields in [
+        ("/api/v1/sessions/", {}),
+        ("/api/v1/sessions/commit", {"client_id": str(uuid4()), "sets": [
+            {"exercise_id": sample_exercise["id"], "set_number": 1, "weight": 20, "reps": 8}]}),
+    ]:
+        for day, expected in [(today + timedelta(days=1), 422), (today, 200)]:
+            response = client.post(endpoint, headers=auth_headers, json={**fields, "date": day.isoformat()})
+            assert response.status_code == expected, response.text

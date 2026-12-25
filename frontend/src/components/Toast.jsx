@@ -1,11 +1,11 @@
 import React from "react";
 
 export default function Toast({ toast }) {
-  if (!toast) return null;
+
 
   return (
-    <div id="toast" className={toast.isError ? "error" : ""}>
-      {toast.message}
+    <div role="status" aria-live="polite" aria-atomic="true" id={toast ? "toast" : undefined} className={toast?.isError ? "error" : ""}>
+      {toast?.message}
     </div>
   );
 }

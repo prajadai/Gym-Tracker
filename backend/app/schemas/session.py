@@ -1,7 +1,8 @@
 import datetime
+from zoneinfo import ZoneInfo
 from typing import Optional
 from typing import Annotated
-from pydantic import Field, StringConstraints
+from pydantic import Field, StringConstraints, field_validator
 from sqlmodel import SQLModel
 
 
@@ -16,6 +17,14 @@ class SessionCreate(SQLModel):
     date: datetime.date
     name: Optional[WorkoutName] = None
     notes: Optional[str] = Field(default=None, max_length=2000)
+
+
+    @field_validator("date")
+    @classmethod
+    def validate_workout_date(cls, value: datetime.date) -> datetime.date:
+        if value > datetime.datetime.now(ZoneInfo("Asia/Kathmandu")).date():
+            raise ValueError("Choose today or an earlier workout date")
+        return value
 
 
 class SessionRead(SQLModel):

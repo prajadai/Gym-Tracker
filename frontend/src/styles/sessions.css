@@ -196,30 +196,14 @@
   margin-bottom: 12px;
 }
 
-.exercise-group-name {
-  font-weight: 700;
-  margin-bottom: 10px;
-  color: var(--text);
-}
-
-.set-row {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 8px 10px;
-  border-radius: var(--radius-sm);
-  background: var(--bg);
-  margin-bottom: 6px;
-  font-size: 0.9rem;
-}
-
-.weight-stamp {
-  font-weight: 700;
-}
-
-.weight-stamp.is-pr {
-  color: var(--accent);
-}
+.recorded-sets { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.recorded-sets caption { text-align: left; font-weight: 700; padding-bottom: .75rem; }
+.recorded-sets th, .recorded-sets td { text-align: left; padding: .4rem; border-top: 1px solid var(--border); }
+.recorded-sets thead th { color: var(--text-muted); font-size: .85rem; }
+.recorded-sets tbody td:last-child { text-align: right; }
+.recorded-sets small { display: block; overflow-wrap: anywhere; }
+.recorded-sets tfoot { background: var(--bg); }
+.recorded-sets tfoot td { text-align: right; font-weight: 700; color: var(--accent); }
 
 .card.form-card {
   background: var(--surface);
@@ -323,9 +307,6 @@
   background: var(--surface-raised);
 }
 
-.camera-preview { position: relative; }
-.camera-preview canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
-.camera-preview video { object-fit: contain; display: block; width: 100%; max-height: 45vh; background: #101318; }
 .squat-camera { margin-block: 12px; }
 .squat-camera button { margin: 0 6px 8px 0; }
 
@@ -403,4 +384,84 @@
 @media (max-width: 640px) {
   .top-nav-left { gap: 6px; }
   .user-badge { flex: 0 1 auto; max-width: 32vw; }
+}
+
+dialog.rest-clock {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(100%, 48rem);
+  max-width: 100%;
+  height: 50dvh;
+  max-height: 100dvh;
+  padding: 0;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 1.25rem;
+}
+.rest-clock-content {
+  min-height: 100%;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: clamp(.5rem, 2vh, 1.5rem);
+  padding: 1rem 1rem max(1rem, env(safe-area-inset-bottom));
+}
+.rest-digits {
+  font-size: clamp(3rem, min(21vw, 20dvh), 9rem);
+  line-height: 1;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+
+.exercise-table-form { display: grid; gap: .75rem; }
+.exercise-table-form table { width: 100%; border-collapse: collapse; }
+.exercise-table-form th, .exercise-table-form td { text-align: left; padding: .25rem; }
+.exercise-table-form td input { width: 100%; min-width: 0; }
+.exercise-table-form td button { min-width: 44px; min-height: 44px; }
+
+.workout-draft-area {
+  display: grid;
+  gap: 1rem;
+  margin-block: .75rem 1.5rem;
+}
+.offline-workout-button {
+  justify-self: start;
+  min-height: 44px;
+  padding: .65rem 1.25rem;
+  background: #155e75;
+  color: white;
+  border: 1px solid #3794a8;
+  border-radius: var(--radius-sm);
+}
+.offline-workout-button:hover { background: #164e63; }
+.logging-mode-switch {
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  max-width: 100%;
+  gap: .25rem;
+  padding: .25rem;
+  margin-block-end: 1rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.logging-mode-switch button {
+  min-height: 44px;
+  padding: .5rem 1rem;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+}
+.logging-mode-switch button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 700;
+}
+@media (max-width: 640px) {
+  .offline-workout-button { justify-self: stretch; }
+  .logging-mode-switch { display: grid; }
 }

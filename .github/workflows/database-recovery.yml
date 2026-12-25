@@ -1,0 +1,36 @@
+name: Encrypted backup and restore drill
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '43 2 * * *'
+permissions:
+  contents: read
+jobs:
+  backup:
+    if: vars.NEXTREP_BACKUPS_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    container: postgres:18-bookworm
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18-bookworm
+        env:
+          POSTGRES_DB: nextrep_drill
+          POSTGRES_PASSWORD: temporary-drill
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    env:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: temporary-drill
+    steps:
+      - uses: actions/checkout@v4
+      - run: apt-get update -qq && apt-get install -y age
+      - run: bash ops/postgres-recovery-drill.sh
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nextrep-backup-${{ github.run_id }}-${{ github.run_attempt }}
+          path: nextrep.dump.age
+          retention-days: 14

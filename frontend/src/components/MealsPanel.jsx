@@ -3,7 +3,7 @@ import DeleteMenu from "./DeleteMenu";
 import { useEffect, useRef, useState } from "react";
 import { Api } from "../api/client";
 import { toDateKey } from "./CalendarWidget";
-import BodyLog from "./BodyLog";
+
 import "../styles/meals.css";
 
 const metrics = { calories: "Calories", protein: "Protein", carbs: "Carbs", fat: "Fat" };
@@ -269,7 +269,9 @@ export default function MealsPanel({ showToast }) {
   const [entry, setEntry] = useState(empty);
   const [formId, setFormId] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState("Diary");
+  const tabKey = "diary-view:" + Api.owner();
+  const [tab, setTab] = useState(() => sessionStorage.getItem(tabKey) === "Week" ? "Week" : "Diary");
+  useEffect(() => { sessionStorage.setItem(tabKey, tab); }, [tabKey, tab]);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -330,7 +332,7 @@ export default function MealsPanel({ showToast }) {
         <h2>Meal diary</h2>
         <input type="date" aria-label="Diary day" value={day} onChange={event => selectDay(event.target.value, tab)} />
         <div className="diary-tabs" role="group" aria-label="Diary view">
-        {["Diary", "Week", "Body"].map(name => <button type="button" key={name}
+        {["Diary", "Week"].map(name => <button type="button" key={name}
           aria-pressed={tab === name} onClick={() => setTab(name)}>{name}</button>)}
         </div>
       </div>
@@ -382,7 +384,6 @@ export default function MealsPanel({ showToast }) {
           </section>
         </div>
         {tab === "Week" && <Week day={day} entries={diary.week} selectDay={selectDay} />}
-        {tab === "Body" && <BodyLog day={day} measurements={diary.measurements} save={save} />}
       </>}
     </fieldset>
   </section>;

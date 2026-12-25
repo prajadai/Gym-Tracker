@@ -1,8 +1,7 @@
 # NextRep mobile
 
 The Flutter app uses Android System WebView for the same screens as the website.
-The test APK bundles a snapshot of the local frontend, including the MediaPipe
-model. It uses the deployed NextRep HTTPS origin for WebView assets and connects
+The test APK bundles a snapshot of the local frontend. It uses the deployed NextRep HTTPS origin for WebView assets and connects
 to the live Render API. Sign in with a live account. Changes affect real records.
 Local database users are unavailable. Server changes require separate deployment.
 
@@ -19,8 +18,7 @@ flutter pub get
 Install build/app/outputs/flutter-apk/app-debug.apk on a test device.
 Rebuild after frontend edits. Keep Android System WebView updated.
 Test login, workouts, progress, meal logging and role-specific actions with a
-test account. Check both camera directions for rep counting and try taking
-a meal photo and choosing an existing image. Camera permission is optional.
+test account. Try taking a meal photo and choosing an existing image. Camera permission is optional.
 
 ## Run against a hosted website
 

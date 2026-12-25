@@ -24,6 +24,13 @@ def own_meal(meal_id: int, user: User = Depends(get_current_user), db: Session =
     return meal
 
 
+@router.get("/measurements")
+def measurement_history(day: date, user: User = Depends(get_current_user), db: Session = Depends(get_session)):
+    return db.exec(select(Measurement).where(
+        Measurement.user_id == user.id, Measurement.day <= day,
+        Measurement.day >= day - timedelta(days=89)).order_by(Measurement.day)).all()
+
+
 @router.get("/")
 def diary(day: date, user: User = Depends(get_current_user), db: Session = Depends(get_session)):
     monday = day - timedelta(days=day.weekday())
@@ -35,9 +42,7 @@ def diary(day: date, user: User = Depends(get_current_user), db: Session = Depen
         MealTemplate.user_id == user.id).order_by(MealTemplate.id.desc())).all()
     recent = db.exec(select(Meal).where(Meal.user_id == user.id)
                      .order_by(Meal.id.desc()).limit(40)).all()
-    measurements = db.exec(select(Measurement).where(
-        Measurement.user_id == user.id, Measurement.day <= day,
-        Measurement.day >= day - timedelta(days=89)).order_by(Measurement.day)).all()
+    measurements = measurement_history(day, user, db)
     return {
         "meals": meals, "total_calories": sum(meal.calories for meal in meals),
         "week": week, "templates": templates, "recent": recent,

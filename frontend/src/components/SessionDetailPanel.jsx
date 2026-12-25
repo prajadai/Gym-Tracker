@@ -1,10 +1,10 @@
+import ExerciseTable from "./ExerciseTable";
+import RestClock from "./RestClock";
 import { cached, cache, enqueue, pending, appendSet, discard } from "../api/outbox";
 import TargetCard from "./TargetCard";
 import { useWeightUnit, useWeightInput, WeightSwitch } from "./WeightUnits";
 import { formatWeight } from "../units";
 import { setSummary } from "./setSummary";
-import RepCamera from "./RepCamera";
-import { movementFor } from "../camera/movements";
 import DeleteMenu from "./DeleteMenu";
 import ExercisePicker from "./ExercisePicker";
 import React, { useEffect, useState } from "react";
@@ -29,26 +29,35 @@ export default function SessionDetailPanel({
     window.addEventListener("storage", update);
     return () => { window.removeEventListener("workout-sync", update); window.removeEventListener("storage", update); };
   }, [path]);
-  const session = pending().filter(row => row.path === path).reduce((value,row) =>
-    appendSet(value, {...row.data, status:row.error || "Pending"}, row.name), base);
+  const session = pending().filter(row => row.path === path || row.path === path + "/batch").reduce((value,row) =>
+    (row.data.sets || [row.data]).reduce((detail,set,index) => appendSet(detail, {...set,
+      client_id:set.client_id || row.data.client_id + ":" + index, queueId:row.data.client_id,
+      status:row.error || "Pending"}, row.name), value), base);
+  const modeKey = "logging-mode:" + Api.owner() + ":" + sessionId;
+  const [tableMode, setTableMode] = useState(() => sessionStorage.getItem(modeKey) !== "single");
+  function chooseMode(table) {
+    sessionStorage.setItem(modeKey, table ? "table" : "single");
+    setTableMode(table);
+  }
   const [deleting, setDeleting] = useState(false);
 
   // Add set form state
   const [selectedExerciseId, setSelectedExerciseId] = useState("");
   const [setNumber, setSetNumber] = useState(1);
   const weight = useWeightInput();
-  const [cameraOpen, setCameraOpen] = useState(false);
   const exercise = exercises.find(ex => String(ex.id) === selectedExerciseId);
   const timed = exercise?.logging_mode === "timed";
   const optionalWeight = timed || exercise?.logging_mode === "bodyweight";
-  const movement = !timed && movementFor(exercise?.name);
+  const edited = React.useRef(false);
+  const lastTap = React.useRef(-Infinity);
+  const [loadError, setLoadError] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
   const [previous, setPrevious] = useState([]);
   const [saving, setSaving] = useState(false);
   const [rest, setRest] = useState(() => Number(localStorage.getItem("nextrep_rest_seconds")) || 0);
   const [restEnd, setRestEnd] = useState(null);
   const [remaining, setRemaining] = useState(null);
   const [reps, setReps] = useState("");
-  const [rpe, setRpe] = useState("");
 
   useEffect(() => {
     if (!restEnd) return;
@@ -64,13 +73,14 @@ export default function SessionDetailPanel({
 
   useEffect(() => {
     let current = true;
-    setPrevious([]);
-    weight.setValue("");
-    setReps("");
-    setRpe("");
+    edited.current = false;
+    lastTap.current = -Infinity;
+    const historyKey = "previous:" + sessionId + ":" + selectedExerciseId;
+    const history = cached(historyKey) || [];
+    setPrevious(history);
     if (selectedExerciseId) {
       Api.request(`/workout-sets/${sessionId}/previous/${selectedExerciseId}`)
-        .then(rows => { if (current) setPrevious(rows); })
+        .then(rows => { if (current) { cache(historyKey, rows); setPrevious(rows); } })
         .catch(error => { if (current) showToast(error.message, true); });
     }
     return () => { current = false; };
@@ -84,13 +94,15 @@ export default function SessionDetailPanel({
   const [newExerciseMuscle, setNewExerciseMuscle] = useState("");
 
   const fetchSession = async () => {
+    setLoadError("");
+    setRefreshing(true);
     try {
       const data = await Api.getSession(sessionId);
       cache(path, data);
       setSession(data);
     } catch (err) {
-      showToast(err.message, true);
-    }
+      setLoadError("Could not refresh this workout.");
+    } finally { setRefreshing(false); }
   };
 
   useEffect(() => {
@@ -119,9 +131,25 @@ export default function SessionDetailPanel({
   const nextNumber = 1 + Math.max(0, ...(group?.sets || []).map(item => item.set_number));
   useEffect(() => { setSetNumber(nextNumber); }, [nextNumber, selectedExerciseId]);
 
+  const lastLogged = group?.sets.filter(set => !set.status || set.status === "Pending").at(-1);
+  const suggested = previous.find(set => set.set_number === Number(setNumber)) ?? lastLogged;
+  const suggestedWeight = suggested?.weight;
+  const suggestedMeasure = suggested?.duration_seconds ?? suggested?.reps;
+  useEffect(() => {
+    edited.current = false;
+  }, [sessionId, selectedExerciseId, setNumber]);
+
+  useEffect(() => {
+    if (edited.current) return;
+    weight.setKg(suggestedWeight);
+    setReps(String(suggestedMeasure ?? ""));
+  }, [sessionId, selectedExerciseId, setNumber, suggestedWeight, suggestedMeasure]);
+
   const handleAddSet = async (e) => {
     e.preventDefault();
-    if (saving) return;
+    if (!session || saving || performance.now() - lastTap.current < 500) return;
+    lastTap.current = performance.now();
+    edited.current = true;
     setSaving(true);
     try {
       enqueue(path, {
@@ -129,7 +157,6 @@ export default function SessionDetailPanel({
         set_number: parseInt(setNumber, 10),
         weight: weight.kg,
         [timed ? "duration_seconds" : "reps"]: Number(reps),
-        rpe: rpe !== "" ? parseFloat(rpe) : null,
       }, exercise.name);
       showToast("Set recorded");
       setSetNumber((prev) => Number(prev) + 1);
@@ -137,8 +164,6 @@ export default function SessionDetailPanel({
         setRemaining(rest);
         setRestEnd(Date.now() + rest * 1000);
       }
-      setReps("");
-      setRpe("");
 
     } catch (err) {
       showToast(err.message, true);
@@ -192,7 +217,9 @@ export default function SessionDetailPanel({
         <WeightSwitch />
       </div>
 
-      {!session ? (
+      {loadError && <p role="alert">{loadError} <button onClick={fetchSession}>Retry</button></p>}
+      {session && refreshing && <small role="status">Refreshing workout…</small>}
+      {!session ? loadError ? null : (
         <BarbellLoader label="Loading workout sets…" />
       ) : (
         <>
@@ -219,28 +246,31 @@ export default function SessionDetailPanel({
             <div className="empty-state">No sets logged yet. Add one below.</div>
           ) : (
             session.exercises.map((group) => {
-              const maxWeight = Math.max(...group.sets.map((s) => s.weight));
+              const sets = [...group.sets].sort((a,b) => a.set_number - b.set_number);
+              const timed = sets.every(set => set.duration_seconds != null);
+              const best = sets.reduce((max, set) => set.weight > 0 && set.reps > 0 &&
+                (!set.status || set.status === "Pending")
+                ? Math.max(max, set.weight * (1 + set.reps / 30)) : max, 0);
               return (
-                <div key={group.exercise_name} className="exercise-group">
-                  <div className="exercise-group-name">{group.exercise_name}</div>
-                  {group.sets.map((set, idx) => {
-                    const isTop = set.weight === maxWeight;
-                    return (
-                      <div key={set.id || idx} className="set-row">
-                        <span>Set {set.set_number}</span>
-                        {set.weight > 0 && <span className={`weight-stamp ${isTop ? "is-pr" : ""}`}>
-                          {formatWeight(set.weight, unit)}
-                        </span>}
-                        <span>{set.duration_seconds != null ? `${set.duration_seconds} s` : `${set.reps} reps`}</span>
-                        {set.rpe != null && <span>RPE {set.rpe}</span>}
-                        {set.status && <small>{set.status}</small>}
-                        {set.status && set.status !== "Pending" && <button onClick={() => discard(set.client_id)}>Discard</button>}
-                        <DeleteMenu disabled={deleting || !!set.status}
-                          label={`set ${set.set_number} of ${group.exercise_name}`}
+                <div key={group.exercise_id} className="exercise-group">
+                  <table className="recorded-sets">
+                    <caption>{group.exercise_name}</caption>
+                    <thead><tr><th scope="col">Set</th><th scope="col">Weight</th>
+                      <th scope="col">{timed ? "Duration" : "Reps"}</th>
+                      <th scope="col" aria-label="Set actions" /></tr></thead>
+                    <tbody>{sets.map(set => <tr className="set-row" key={set.id ?? set.client_id}>
+                      <th scope="row">{set.set_number}</th>
+                      <td>{set.weight > 0 ? formatWeight(set.weight, unit) : "—"}</td>
+                      <td>{set.duration_seconds != null ? set.duration_seconds + " s" : set.reps}</td>
+                      <td>{set.status && <small>{set.status}</small>}
+                        {set.status && set.status !== "Pending" && <button onClick={() => discard(set.queueId || set.client_id)}>Discard</button>}
+                        <DeleteMenu disabled={deleting || !!set.status} label={`set ${set.set_number} of ${group.exercise_name}`}
                           onClick={() => deleteRecord(set, group.exercise_name)}>Delete set</DeleteMenu>
-                      </div>
-                    );
-                  })}
+                      </td>
+                    </tr>)}</tbody>
+                    <tfoot><tr><th scope="row" colSpan="2">Estimated 1-rep max</th>
+                      <td colSpan="2">{best ? formatWeight(best, unit) : "N/A"}</td></tr></tfoot>
+                  </table>
                 </div>
               );
             })
@@ -249,30 +279,29 @@ export default function SessionDetailPanel({
       )}
 
       <div className="card form-card">
-        <h3>Log Set</h3>
+        <div className="logging-mode-switch" role="group" aria-label="Logging mode">
+          <button type="button" aria-pressed={!tableMode} onClick={() => chooseMode(false)}>Single set</button>
+          <button type="button" aria-pressed={tableMode} onClick={() => chooseMode(true)}>Exercise table</button>
+        </div>
+        <h3>{tableMode ? "Log exercise" : "Log Set"}</h3>
         {liveRec && !timed && <TargetCard recommendation={liveRec} />}
 
-        <form onSubmit={handleAddSet}>
+        <div hidden={!tableMode}>
+          <ExerciseTable exercises={exercises} session={session} path={path} unit={unit} showToast={showToast} />
+        </div>
+        <form hidden={tableMode} onSubmit={handleAddSet}>
           <div className="form-group">
-            <ExercisePicker exercises={exercises} value={selectedExerciseId} onChange={(id) => { setCameraOpen(false); setSelectedExerciseId(id); }} label="Exercise" />
+            <ExercisePicker exercises={exercises} value={selectedExerciseId} onChange={setSelectedExerciseId} label="Exercise" />
           </div>
           {previous.length > 0 && <p>Last workout · {previous.map(set => setSummary(set, unit)).join(" · ")}</p>}
-          {movement && (cameraOpen ? (
-            <RepCamera movement={movement} onCancel={() => setCameraOpen(false)} onFinish={(count) => {
-              setReps(String(count));
-              setCameraOpen(false);
-            }} />
-          ) : <button type="button" className="btn-secondary" onClick={() => setCameraOpen(true)}>
-            Count reps with camera
-          </button>)}
           <div className="form-row">
             <div className="form-group">
-              <label>Set #</label>
+              <label htmlFor="set-number">Set #</label>
               <input
                 type="number"
                 min="1"
                 required
-                value={setNumber}
+                id="set-number" value={setNumber}
                 onChange={(e) => setSetNumber(e.target.value)}
               />
             </div>
@@ -285,7 +314,7 @@ export default function SessionDetailPanel({
                 min="0"
                 required={!optionalWeight}
                 value={weight.value}
-                onChange={(e) => weight.setValue(e.target.value)}
+                onChange={(e) => { edited.current = true; weight.setValue(e.target.value); }}
               />
             </div>
             <div className="form-group">
@@ -296,18 +325,7 @@ export default function SessionDetailPanel({
                 required
                 id="set-measure"
                 value={reps}
-                onChange={(e) => setReps(e.target.value)}
-              />
-            </div>
-            <div className="form-group">
-              <label>RPE</label>
-              <input
-                type="number"
-                step="0.5"
-                min="1"
-                max="10"
-                value={rpe}
-                onChange={(e) => setRpe(e.target.value)}
+                onChange={(e) => { edited.current = true; setReps(e.target.value); }}
               />
             </div>
           </div>
@@ -323,12 +341,12 @@ export default function SessionDetailPanel({
               {[30, 60, 90, 120, 180].map(seconds => <option key={seconds} value={seconds}>{seconds} seconds</option>)}
             </select>
           </label>
-          {restEnd && <p>Rest · {remaining}s remaining <button type="button" onClick={() => {
+          {restEnd && <RestClock seconds={remaining ?? rest} onSkip={() => {
             setRestEnd(null);
             setRemaining(null);
-          }}>Skip</button></p>}
+          }} />}
           {remaining === 0 && <p role="status">Rest complete</p>}
-          <button type="submit" className="btn-primary" disabled={saving || (movement && cameraOpen)}>
+          <button type="submit" className="btn-primary" disabled={!session || saving}>
             Add Set
           </button>
         </form>

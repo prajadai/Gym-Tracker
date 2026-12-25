@@ -1,3 +1,4 @@
+import { workoutToday } from "../workoutDate";
 import React, { useEffect, useMemo, useState } from "react";
 import { Api } from "../api/client";
 import CalendarWidget, { toDateKey } from "./CalendarWidget";
@@ -18,13 +19,22 @@ export function formatDate(dateStr) {
 
 export default function SessionsPanel({
   exercises, sessions,
-  loading,
+  loading, error,
   onSessionsChanged,
   onOpenSession,
   showToast,
 }) {
+  useEffect(() => {
+    if ((sessions.length || !loading) && !error && (sessions.length || performance.getEntriesByName("nextrep.sessions.requested").length)
+        && !performance.getEntriesByName("nextrep.sessions.ready").length) {
+      requestAnimationFrame(() => {
+        if (!performance.getEntriesByName("nextrep.sessions.ready").length)
+          performance.measure("nextrep.sessions.ready", {start: 0, end: performance.now()});
+      });
+    }
+  }, [loading, sessions, error]);
   const [modalOpen, setModalOpen] = useState(false);
-  const [sessionDate, setSessionDate] = useState(() => toDateKey(new Date()));
+  const [sessionDate, setSessionDate] = useState(workoutToday);
   const [sessionName, setSessionName] = useState("");
   const [sessionNotes, setSessionNotes] = useState("");
   const [selectedDay, setSelectedDay] = useState(null);
@@ -107,7 +117,7 @@ export default function SessionsPanel({
   const selectedWorkouts = sessions.filter(session => session.date === selectedDay);
 
   const handleOpenModal = () => {
-    setSessionDate(toDateKey(new Date()));
+    setSessionDate(workoutToday());
     setSessionName("");
     setSessionNotes("");
     setModalOpen(true);
@@ -115,6 +125,7 @@ export default function SessionsPanel({
 
   const handleCreateSession = async (e) => {
     e.preventDefault();
+    if (sessionDate > workoutToday()) return showToast("Choose today or an earlier workout date.", true);
     try {
       const created = await Api.createSession(sessionDate, sessionNotes, sessionName);
       setModalOpen(false);
@@ -230,9 +241,11 @@ export default function SessionsPanel({
                 disabled={currentPage === pages} onClick={() => setPage(currentPage + 1)}>›</button>
             </nav>}
           </div>
-          {loading ? (
+          {error && <p role="alert">{error} <button onClick={onSessionsChanged}>Retry</button></p>}
+          {loading && sessions.length > 0 && <small role="status">Refreshing workouts…</small>}
+          {loading && !sessions.length ? (
             <BarbellLoader label="Loading sessions…" />
-          ) : !recent.length ? (
+          ) : error && !sessions.length ? null : !recent.length ? (
             <div className="empty-state">
               No workouts in the last 14 days. Select a date on the calendar to view older workouts.
             </div>
@@ -257,6 +270,7 @@ export default function SessionsPanel({
                 <input
                   type="date"
                   required
+                  max={workoutToday()} onFocus={e => { e.currentTarget.max = workoutToday(); }}
                   value={sessionDate}
                   onChange={(e) => setSessionDate(e.target.value)}
                 />

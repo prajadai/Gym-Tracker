@@ -1,15 +1,25 @@
 import { cache, cached, flush } from "./api/outbox";
 import { WeightProvider } from "./components/WeightUnits";
-import AdminPanel from "./components/AdminPanel";
+
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Api } from "./api/client";
 import AuthView from "./components/AuthView";
 import SessionsPanel from "./components/SessionsPanel";
 import SessionDetailPanel from "./components/SessionDetailPanel";
-import ProgressPanel from "./components/ProgressPanel";
+
+import LogoutDialog from "./components/LogoutDialog";
+import Sidebar from "./components/Sidebar";
 import Toast from "./components/Toast";
 
-const MealsPanel = React.lazy(() => import("./components/MealsPanel"));
+function lazyScreen(load) {
+  return React.lazy(() => load().catch(() => ({
+    default: () => <p role="alert">This screen could not load. Check your connection and <button onClick={() => window.location.reload()}>reload NextRep</button>.</p>
+  })));
+}
+const AdminPanel = lazyScreen(() => import("./components/AdminPanel"));
+const ProgressPanel = lazyScreen(() => import("./components/ProgressPanel"));
+const BodyPanel = lazyScreen(() => import("./components/BodyPanel"));
+const MealsPanel = lazyScreen(() => import("./components/MealsPanel"));
 const THEME_KEY = "nextrep_theme";
 
 export default function App() {
@@ -28,11 +38,25 @@ export default function App() {
   });
 
   const [username, setUsername] = useState("");
-  const [activeView, setActiveView] = useState(() => sessionStorage.getItem("workout:" + Api.owner()) ? "session-detail-panel" : "sessions-panel");
+  const [activeView, setActiveView] = useState(() => {
+    const owner = Api.owner();
+    const saved = sessionStorage.getItem("view:" + owner);
+    if (["sessions-panel", "progress-panel", "meals-panel", "body-panel"].includes(saved)) return saved;
+    if (saved === "admin-panel" && Api.isAdmin()) return saved;
+    if ((!saved || saved === "session-detail-panel") && Number(sessionStorage.getItem("workout:" + owner)) > 0)
+      return "session-detail-panel";
+    return "sessions-panel";
+  });
+  function navigate(view) {
+    sessionStorage.setItem("view:" + Api.owner(), view);
+    setActiveView(view);
+  }
   const [selectedSessionId, setSelectedSessionId] = useState(() => Number(sessionStorage.getItem("workout:" + Api.owner())) || null);
   const [sessions, setSessions] = useState([]);
   const [exercises, setExercises] = useState([]);
+  const [sessionsError, setSessionsError] = useState("");
   const [loadingSessions, setLoadingSessions] = useState(false);
+  const [logoutOpen, setLogoutOpen] = useState(false);
   const [toast, setToast] = useState(null);
   const toastTimer = useRef(null);
 
@@ -53,7 +77,9 @@ export default function App() {
 
   const handleLogout = useCallback(
     (expiredMessage = null) => {
+      sessionStorage.removeItem("view:" + Api.owner());
       sessionStorage.removeItem("workout:" + Api.owner());
+      setLogoutOpen(false);
       Api.clearToken();
       setIsAuthenticated(false);
       setUsername("");
@@ -73,13 +99,15 @@ export default function App() {
   }, [handleLogout]);
 
   const loadSessions = useCallback(async () => {
+    performance.mark("nextrep.sessions.requested");
+    setSessionsError("");
     setLoadingSessions(true);
     try {
       const data = await Api.listSessions();
       cache("sessions", data);
       setSessions(data);
     } catch (err) {
-      showToast(err.message, true);
+      setSessionsError("Could not refresh workouts.");
     } finally {
       setLoadingSessions(false);
     }
@@ -117,12 +145,12 @@ export default function App() {
   const handleOpenSession = (sessionId) => {
     sessionStorage.setItem("workout:" + Api.owner(), sessionId);
     setSelectedSessionId(sessionId);
-    setActiveView("session-detail-panel");
+    navigate("session-detail-panel");
   };
 
   const handleBackToSessions = () => {
     sessionStorage.removeItem("workout:" + Api.owner());
-    setActiveView("sessions-panel");
+    navigate("sessions-panel");
     loadSessions();
   };
 
@@ -149,60 +177,14 @@ export default function App() {
         </>
       ) : (
         <WeightProvider><div id="app-view">
-          <header className="top-nav">
-            <div className="top-nav-left">
-              {themeButton}
-              <div className="brand-header">
-                <span className="brand-barbell" aria-hidden="true" />
-                <button type="button" className="brand-title brand-home" onClick={handleBackToSessions}>
-                  NextRep
-                </button>
-              </div>
-              {username && <div className="user-badge" title={username}>
-                <span aria-hidden="true">{Api.getSticker()}</span><bdi>{username}</bdi>
-              </div>}
-            </div>
+          <Sidebar activeView={activeView} navigate={navigate} onHome={handleBackToSessions}
+            username={username} themeButton={themeButton} onLogout={() => setLogoutOpen(true)} />
 
-            <nav className="nav-links">
-              <button
-                type="button"
-                className={`nav-btn ${
-                  activeView === "sessions-panel" || activeView === "session-detail-panel"
-                    ? "active"
-                    : ""
-                }`}
-                onClick={() => setActiveView("sessions-panel")}
-              >
-                Sessions
-              </button>
-              <button
-                type="button"
-                className={`nav-btn ${activeView === "progress-panel" ? "active" : ""}`}
-                onClick={() => setActiveView("progress-panel")}
-              >
-                Progress
-              </button>
-              <button type="button" className={`nav-btn ${activeView === "meals-panel" ? "active" : ""}`}
-                onClick={() => setActiveView("meals-panel")}>Meals</button>
-              {Api.isAdmin() && (
-                <button type="button" className={`nav-btn ${activeView === "admin-panel" ? "active" : ""}`}
-                  onClick={() => setActiveView("admin-panel")}>Admin</button>
-              )}
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() => handleLogout()}
-              >
-                Logout
-              </button>
-            </nav>
-          </header>
-
-          <main className="main-content">
+          <main className="main-content"><React.Suspense fallback={<p role="status">Loading screen…</p>}>
             {activeView === "sessions-panel" && (
               <SessionsPanel exercises={exercises}
                 sessions={sessions}
-                loading={loadingSessions}
+                loading={loadingSessions} error={sessionsError}
                 onSessionsChanged={loadSessions}
                 onOpenSession={handleOpenSession}
                 showToast={showToast}
@@ -219,6 +201,7 @@ export default function App() {
               />
             )}
 
+            {activeView === "body-panel" && <BodyPanel showToast={showToast} />}
             {activeView === "meals-panel" && (
               <React.Suspense fallback={<p>Loading diary…</p>}>
                 <MealsPanel showToast={showToast} />
@@ -234,10 +217,11 @@ export default function App() {
                 showToast={showToast}
               />
             )}
-          </main>
+          </React.Suspense></main>
         </div></WeightProvider>
       )}
 
+      {logoutOpen && <LogoutDialog onCancel={() => setLogoutOpen(false)} onLogout={() => handleLogout()} />}
       <Toast toast={toast} />
     </>
   );

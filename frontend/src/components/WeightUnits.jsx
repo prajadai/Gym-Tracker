@@ -23,7 +23,7 @@ export function useWeightInput(initialKg = null) {
   const [draft, setDraft] = useState(null);
   const kg = draft ? draft.value === "" ? null : toKg(draft.value, draft.unit) : initialKg;
   const value = draft?.unit === unit ? draft.value : kg == null ? "" : displayWeight(kg, unit);
-  return { kg, value, setValue: value => setDraft({ value, unit }) };
+  return { kg, value, setKg: kg => setDraft({value: String(kg ?? ""), unit:"kg"}), setValue: value => setDraft({ value, unit }) };
 }
 
 export function WeightSwitch() {

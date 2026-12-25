@@ -7,7 +7,7 @@ from sqlmodel import Session
 
 from app.models.meal import MealEstimateUsage
 
-DAILY_LIMIT = 5
+DAILY_LIMIT = 10
 DIARY_ZONE = ZoneInfo("Asia/Kathmandu")
 
 

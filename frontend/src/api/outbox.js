@@ -17,10 +17,17 @@ function changed(detail) {
   window.dispatchEvent(new CustomEvent("workout-sync", {detail}));
 }
 export function enqueue(path, data, name) {
+  const started = performance.now();
   const client_id = data.client_id || crypto.randomUUID();
   const row = {path, data: {...data, client_id}, name, created: Date.now()};
   localStorage.setItem(prefix() + "write:" + client_id, JSON.stringify(row));
   changed();
+  if (document.visibilityState === "visible") {
+    const kind = path === "/meals/" ? "meal" : path === "/sessions/commit" ? "workout" : "set";
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      performance.measure("nextrep.log." + kind, {start: started, end: performance.now()});
+    }));
+  }
   void flush();
 }
 let running = false;
@@ -34,10 +41,18 @@ export async function flush() {
       if (row.error) continue;
       const key = prefix() + "write:" + row.data.client_id;
       try {
-        const saved = await Api.request(row.path, {method:"POST", body:JSON.stringify(row.data)});
+        const sent = performance.now();
+        const saved = await Api.request(row.path, {method:"POST", headers: {"X-Queue-Age-Seconds": String(Math.max(0, Math.floor((Date.now()-row.created)/1000)))}, body:JSON.stringify(row.data)});
+        performance.measure(row.path === "/meals/" ? "nextrep.meal.confirmed" : "nextrep.workout.confirmed", {start:sent, end:performance.now()});
+        if (row.path !== "/meals/") {
+          const elapsed = Math.max(0, Date.now() - row.created);
+          performance.measure("nextrep.workout.enqueue-to-confirm", {start: 0, duration: elapsed});
+        }
         if (owner === Api.owner()) {
           if (row.path.startsWith("/workout-sets/")) {
-            cache(row.path, appendSet(cached(row.path), saved, row.name));
+            const path = row.path.replace(/\/batch$/, "");
+            const sets = Array.isArray(saved) ? saved : [saved];
+            cache(path, sets.reduce((session,set) => appendSet(session, set, row.name), cached(path)));
           } else if (row.path === "/meals/") {
             const dayKey = "diary:" + saved.day;
             const day = cached(dayKey);
@@ -48,6 +63,7 @@ export async function flush() {
         if (owner === Api.owner()) changed({...row, saved});
       } catch (e) {
         if (![404,409,422].includes(e.status)) break;
+        if (owner !== Api.owner() || !localStorage.getItem(key)) break;
         localStorage.setItem(key, JSON.stringify({...row, error:e.message}));
         changed();
       }

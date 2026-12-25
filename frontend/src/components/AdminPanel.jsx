@@ -132,7 +132,6 @@ export default function AdminPanel({ exercises, onRecordsChanged }) {
                     {group.sets.map((set) => (
                       <div className="set-row" key={set.id}>
                         Set {set.set_number} · {setSummary(set, unit)}
-                        {set.rpe != null && ` · RPE ${set.rpe}`}
                         {canManage && <DeleteMenu label={`set ${set.set_number} of ${group.exercise_name}`} disabled={busy}
                           onClick={() => remove(`workout-sets/${set.id}`,
                             `Delete set ${set.set_number} of ${group.exercise_name} from workout #${sessionId}?`)}>
